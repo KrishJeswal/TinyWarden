@@ -66,6 +66,7 @@ def main() -> None:
         str(PROTO),
     )
     write_schema_hash()
+    run(str(ROOT / "scripts/proto_fixtures.py"))
 
 
 if __name__ == "__main__":

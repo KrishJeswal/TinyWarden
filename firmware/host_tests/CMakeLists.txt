@@ -33,3 +33,5 @@ function(tw_test name)
 endfunction()
 
 tw_test(test_proto_roundtrip twproto)
+
+tw_test(test_proto_parity twproto)

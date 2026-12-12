@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.bin binary
+packages/schema/src/tw_schema/gen/** linguist-generated
+firmware/components/twproto/gen/** linguist-generated
