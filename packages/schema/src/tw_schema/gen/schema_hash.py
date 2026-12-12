@@ -1,0 +1,1 @@
+SCHEMA_HASH = 0x92de9f411efe648d
