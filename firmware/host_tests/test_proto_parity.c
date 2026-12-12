@@ -227,11 +227,31 @@ static void test_envelope_decodes_type_mac_and_record_body(void)
     pb_istream_t in = pb_istream_from_buffer(env_buf, env_len);
     TEST_ASSERT_TRUE(pb_decode(&in, tinywarden_v1_Envelope_fields, &env));
     TEST_ASSERT_EQUAL(tinywarden_v1_MsgType_MSG_TYPE_RECORD, env.type);
-    TEST_ASSERT_EQUAL_size_t(16, sizeof env.mac);
     TEST_ASSERT_EQUAL_size_t(rec_len, env.body.size);
     TEST_ASSERT_EQUAL_MEMORY(rec_buf, env.body.bytes, rec_len);
 
     assert_encodes_to_fixture(tinywarden_v1_Envelope_fields, &env, "envelope.bin");
+}
+
+static void test_envelope_with_short_mac_fails_to_decode(void)
+{
+    const uint8_t wire[] = {0x0A, 0x02, 0x08, 0x01, 0x12, 0x08, 1, 2, 3, 4, 5, 6, 7, 8, 0x18, 0x01};
+    tinywarden_v1_Envelope env = tinywarden_v1_Envelope_init_zero;
+    pb_istream_t in = pb_istream_from_buffer(wire, sizeof wire);
+    TEST_ASSERT_FALSE(pb_decode(&in, tinywarden_v1_Envelope_fields, &env));
+}
+
+/* nanopb fills a missing fixed-length MAC with zeros, so verification must always
+ * run the HMAC compare; an all-zero MAC is never a sentinel. */
+static void test_envelope_without_mac_decodes_as_zero_mac(void)
+{
+    const uint8_t wire[] = {0x0A, 0x02, 0x08, 0x01, 0x18, 0x01};
+    tinywarden_v1_Envelope env = tinywarden_v1_Envelope_init_zero;
+    memset(env.mac, 0xFF, sizeof env.mac);
+    pb_istream_t in = pb_istream_from_buffer(wire, sizeof wire);
+    TEST_ASSERT_TRUE(pb_decode(&in, tinywarden_v1_Envelope_fields, &env));
+    const uint8_t zeros[16] = {0};
+    TEST_ASSERT_EQUAL_MEMORY(zeros, env.mac, sizeof zeros);
 }
 
 static void test_ota_sha256_round_trips_all_32_bytes(void)
@@ -276,6 +296,8 @@ int main(void)
     RUN_TEST(test_c_encodings_match_python_bytes_for_every_message);
     RUN_TEST(test_minimal_record_decodes_without_submessages);
     RUN_TEST(test_envelope_decodes_type_mac_and_record_body);
+    RUN_TEST(test_envelope_with_short_mac_fails_to_decode);
+    RUN_TEST(test_envelope_without_mac_decodes_as_zero_mac);
     RUN_TEST(test_ota_sha256_round_trips_all_32_bytes);
     RUN_TEST(test_truncation_never_yields_the_full_record_but_can_decode);
     return UNITY_END();
