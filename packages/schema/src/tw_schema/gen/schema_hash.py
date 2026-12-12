@@ -1,1 +1,1 @@
-SCHEMA_HASH = 0x07de62174baac9a0
+SCHEMA_HASH = 0xeafcee17ea4a05f8

@@ -10,10 +10,15 @@ def normalize_descriptor(serialized_file_descriptor: bytes) -> bytes:
     return fdp.SerializeToString(deterministic=True)
 
 
-def schema_hash(descriptor: bytes, feature_spec: bytes) -> int:
-    # CRLF is normalised so Windows checkouts produce the same hash.
-    spec = feature_spec.replace(b"\r\n", b"\n")
-    digest = hashlib.sha256(normalize_descriptor(descriptor) + b"\x00" + spec).digest()
+def schema_hash(descriptor: bytes, feature_spec: bytes, nanopb_options: bytes) -> int:
+    # CRLF is normalised so Windows checkouts produce the same hash. The nanopb
+    # options are included because they set what the firmware can decode.
+    parts = [
+        normalize_descriptor(descriptor),
+        feature_spec.replace(b"\r\n", b"\n"),
+        nanopb_options.replace(b"\r\n", b"\n"),
+    ]
+    digest = hashlib.sha256(b"\x00".join(parts)).digest()
     return int.from_bytes(digest[:8], "big")
 
 

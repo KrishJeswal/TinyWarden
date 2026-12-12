@@ -6,11 +6,17 @@ from google.protobuf import descriptor_pb2
 from tw_schema import SCHEMA_HASH, pb, schema_hash
 from tw_schema.hashing import current_descriptor_bytes, feature_spec_bytes
 
-C_HEADER = Path(__file__).parents[3] / "firmware/components/twproto/gen/tw_schema_hash.h"
+ROOT = Path(__file__).parents[3]
+C_HEADER = ROOT / "firmware/components/twproto/gen/tw_schema_hash.h"
+OPTIONS = (ROOT / "proto/tinywarden.options").read_bytes()
+
+
+def _hash(descriptor: bytes, spec: bytes, options: bytes = OPTIONS) -> int:
+    return schema_hash(descriptor, spec, options)
 
 
 def test_generated_constant_matches_current_sources() -> None:
-    assert schema_hash(current_descriptor_bytes(), feature_spec_bytes()) == SCHEMA_HASH
+    assert _hash(current_descriptor_bytes(), feature_spec_bytes()) == SCHEMA_HASH
 
 
 def test_c_header_carries_the_same_hash() -> None:
@@ -24,16 +30,23 @@ def test_hash_changes_when_a_field_is_added() -> None:
     record = next(m for m in fdp.message_type if m.name == "Record")
     record.field.add(name="extra", number=99, type=descriptor_pb2.FieldDescriptorProto.TYPE_UINT32)
     mutated = fdp.SerializeToString(deterministic=True)
-    assert schema_hash(mutated, feature_spec_bytes()) != SCHEMA_HASH
+    assert _hash(mutated, feature_spec_bytes()) != SCHEMA_HASH
 
 
 def test_hash_changes_when_feature_spec_changes() -> None:
-    assert schema_hash(current_descriptor_bytes(), feature_spec_bytes() + b"#") != SCHEMA_HASH
+    assert _hash(current_descriptor_bytes(), feature_spec_bytes() + b"#") != SCHEMA_HASH
 
 
 def test_line_endings_do_not_change_the_hash() -> None:
-    spec = feature_spec_bytes()
-    assert schema_hash(current_descriptor_bytes(), spec.replace(b"\n", b"\r\n")) == SCHEMA_HASH
+    crlf_spec = feature_spec_bytes().replace(b"\n", b"\r\n")
+    crlf_options = OPTIONS.replace(b"\n", b"\r\n")
+    assert _hash(current_descriptor_bytes(), crlf_spec, crlf_options) == SCHEMA_HASH
+
+
+def test_hash_changes_when_nanopb_options_change() -> None:
+    changed = OPTIONS.replace(b"max_size:384", b"max_size:256")
+    assert changed != OPTIONS
+    assert _hash(current_descriptor_bytes(), feature_spec_bytes(), changed) != SCHEMA_HASH
 
 
 def test_hash_fits_in_fixed64() -> None:

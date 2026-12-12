@@ -277,7 +277,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "cmake", specifier = ">=4.5.1" },
-    { name = "grpcio-tools", specifier = ">=1.86.0" },
+    { name = "grpcio-tools", specifier = "==1.86.0" },
     { name = "nanopb", specifier = "==0.4.9.3" },
     { name = "ninja", specifier = ">=1.13.2" },
     { name = "pyright" },
