@@ -10,12 +10,18 @@ def test_example_parses_and_lists_every_device() -> None:
     assert set(data["devices"]) == set(DEVICES)
     for name in DEVICES:
         device = data["devices"][name]
-        assert {"node_id", "mac_key", "mqtt_password"} <= device.keys()
+        assert {"node_id", "mac_key", "command_key", "mqtt_password"} <= device.keys()
 
 
 def test_example_holds_only_placeholders() -> None:
     data = tomllib.loads(EXAMPLE.read_text())
-    secrets = [data["wifi"]["password"], data["hub"]["command_key"], data["mqtt"]["hub_password"]]
+    secrets = [data["wifi"]["password"], data["mqtt"]["hub_password"]]
     secrets += [d["mac_key"] for d in data["devices"].values()]
+    secrets += [d["command_key"] for d in data["devices"].values()]
     secrets += [d["mqtt_password"] for d in data["devices"].values()]
     assert all(s.startswith("CHANGE_ME") for s in secrets)
+
+
+def test_no_key_is_shared_across_the_fleet() -> None:
+    data = tomllib.loads(EXAMPLE.read_text())
+    assert "command_key" not in data.get("hub", {})
