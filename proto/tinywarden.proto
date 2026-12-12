@@ -1,0 +1,210 @@
+syntax = "proto3";
+
+package tinywarden.v1;
+
+// Every MQTT payload is an Envelope. The MAC is computed over `body` exactly as
+// transmitted, so it never depends on re-encoding a decoded message.
+message Envelope {
+  bytes body = 1;
+  bytes mac = 2;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_NODE = 1;
+  ROLE_REF = 2;
+  ROLE_INJECTOR = 3;
+}
+
+// Bit positions in `excluded_sensors` masks are these values.
+enum Sensor {
+  SENSOR_UNSPECIFIED = 0;
+  SENSOR_T1_AHT20 = 1;
+  SENSOR_T1_BMP280 = 2;
+  SENSOR_T2_DHT22 = 3;
+  SENSOR_T3_AHT30 = 4;
+  SENSOR_LUX1 = 5;
+  SENSOR_LUX2 = 6;
+}
+
+message Sensors {
+  optional float t1 = 1;
+  optional float rh1 = 2;
+  optional float t1_bmp = 3;
+  optional float p1 = 4;
+  optional float t2 = 5;
+  optional float rh2 = 6;
+  optional bool t2_fresh = 7;
+  optional float t3 = 8;
+  optional float rh3 = 9;
+  optional float lux1 = 10;
+  optional float lux2 = 11;
+}
+
+message Health {
+  uint32 lat_aht20_us = 1;
+  uint32 lat_bmp280_us = 2;
+  uint32 lat_lux1_us = 3;
+  uint32 lat_lux2_us = 4;
+  uint32 lat_aht30_us = 5;
+  uint32 lat_dht22_us = 6;
+  uint32 bus0_errors = 7;
+  uint32 bus1_errors = 8;
+  uint32 dht_errors = 9;
+  uint32 crc_errors = 10;
+  uint32 cpu_pct = 11;
+  uint32 heap_free = 12;
+  uint32 heap_min = 13;
+}
+
+message Network {
+  uint32 rx_packets = 1;
+  uint32 tx_packets = 2;
+  uint32 dropped_packets = 3;
+  uint32 syn_received = 4;
+  uint32 puback_rtt_ms = 5;
+  uint32 reconnects = 6;
+  uint32 outbox_len = 7;
+  sint32 rssi_dbm = 8;
+  uint32 queue_len = 9;
+  uint32 queue_drops = 10;
+}
+
+message Record {
+  uint32 node_id = 1;
+  uint32 boot_id = 2;
+  uint32 seq = 3;
+  uint64 node_ms = 4;
+  uint32 fw_ver = 5;
+  fixed64 schema_hash = 6;
+  uint32 cal_id = 7;
+  Sensors sensors = 8;
+  Health health = 9;
+  Network network = 10;
+}
+
+enum AlertKind {
+  ALERT_KIND_UNSPECIFIED = 0;
+  ALERT_KIND_EXCURSION_WARM = 1;
+  ALERT_KIND_EXCURSION_FREEZE = 2;
+  ALERT_KIND_DEGRADED = 3;
+  ALERT_KIND_MONITORING_LOST = 4;
+  ALERT_KIND_CAUSE = 5;
+}
+
+enum AlertState {
+  ALERT_STATE_UNSPECIFIED = 0;
+  ALERT_STATE_RAISED = 1;
+  ALERT_STATE_CLEARED = 2;
+}
+
+enum Cause {
+  CAUSE_UNSPECIFIED = 0;
+  CAUSE_NORMAL = 1;
+  CAUSE_REAL_WARM = 2;
+  CAUSE_REAL_COLD = 3;
+  CAUSE_DOOR = 4;
+  CAUSE_STUCK_DROPOUT = 5;
+  CAUSE_SPIKE_NOISE = 6;
+  CAUSE_DRIFT = 7;
+  CAUSE_INTRUSION = 8;
+  CAUSE_BENIGN = 9;
+  CAUSE_UNKNOWN = 10;
+}
+
+message Alert {
+  uint32 node_id = 1;
+  uint32 boot_id = 2;
+  uint32 seq = 3;
+  uint64 node_ms = 4;
+  AlertKind kind = 5;
+  AlertState state = 6;
+  Cause cause = 7;
+  float confidence = 8;
+  uint32 excluded_sensors = 9;
+  uint32 model_version = 10;
+}
+
+enum NodeEventKind {
+  NODE_EVENT_KIND_UNSPECIFIED = 0;
+  NODE_EVENT_KIND_BOOT = 1;
+  NODE_EVENT_KIND_SHIM_ONSET = 2;
+  NODE_EVENT_KIND_SHIM_END = 3;
+  NODE_EVENT_KIND_INJECT_ONSET = 4;
+  NODE_EVENT_KIND_INJECT_END = 5;
+  NODE_EVENT_KIND_COMMAND_REJECTED = 6;
+  NODE_EVENT_KIND_OTA_RESULT = 7;
+  NODE_EVENT_KIND_CALIBRATION_APPLIED = 8;
+}
+
+message NodeEvent {
+  uint32 node_id = 1;
+  uint32 boot_id = 2;
+  uint64 node_ms = 3;
+  NodeEventKind kind = 4;
+  uint64 command_counter = 5;
+  uint32 detail = 6;
+}
+
+enum ShimMode {
+  SHIM_MODE_UNSPECIFIED = 0;
+  SHIM_MODE_NOOP = 1;
+  SHIM_MODE_STUCK = 2;
+  SHIM_MODE_DROPOUT = 3;
+  SHIM_MODE_SPIKE = 4;
+  SHIM_MODE_NOISE = 5;
+  SHIM_MODE_DRIFT = 6;
+}
+
+message ShimCommand {
+  Sensor sensor = 1;
+  ShimMode mode = 2;
+  uint32 delay_ms = 3;
+  uint32 duration_ms = 4;
+  float magnitude = 5;
+}
+
+enum InjectLine {
+  INJECT_LINE_UNSPECIFIED = 0;
+  INJECT_LINE_SDA_LOW = 1;
+  INJECT_LINE_SCL_LOW = 2;
+  INJECT_LINE_SLOW_EDGES = 3;
+  INJECT_LINE_DHT_BROWNOUT = 4;
+  INJECT_LINE_HEATER = 5;
+}
+
+message InjectCommand {
+  uint32 target_node = 1;
+  InjectLine line = 2;
+  uint32 delay_ms = 3;
+  uint32 duration_ms = 4;
+}
+
+message OtaCommand {
+  string url = 1;
+  uint32 size = 2;
+  bytes sha256 = 3;
+  uint32 bundle_version = 4;
+}
+
+message SensorCalibration {
+  Sensor sensor = 1;
+  float offset = 2;
+  float gain = 3;
+}
+
+message CalibrateCommand {
+  uint32 cal_id = 1;
+  repeated SensorCalibration sensors = 2;
+}
+
+message Command {
+  uint32 target = 1;
+  uint64 counter = 2;
+  oneof action {
+    ShimCommand shim = 3;
+    InjectCommand inject = 4;
+    OtaCommand ota = 5;
+    CalibrateCommand calibrate = 6;
+  }
+}

@@ -1,0 +1,5 @@
+tinywarden.v1.Envelope.body max_size:384
+tinywarden.v1.Envelope.mac max_size:16
+tinywarden.v1.OtaCommand.url max_size:96
+tinywarden.v1.OtaCommand.sha256 max_size:32 fixed_length:true
+tinywarden.v1.CalibrateCommand.sensors max_count:6
