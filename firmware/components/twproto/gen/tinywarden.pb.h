@@ -10,12 +10,13 @@
 #endif
 
 /* Enum definitions */
-typedef enum _tinywarden_v1_Role {
-    tinywarden_v1_Role_ROLE_UNSPECIFIED = 0,
-    tinywarden_v1_Role_ROLE_NODE = 1,
-    tinywarden_v1_Role_ROLE_REF = 2,
-    tinywarden_v1_Role_ROLE_INJECTOR = 3
-} tinywarden_v1_Role;
+typedef enum _tinywarden_v1_MsgType {
+    tinywarden_v1_MsgType_MSG_TYPE_UNSPECIFIED = 0,
+    tinywarden_v1_MsgType_MSG_TYPE_RECORD = 1,
+    tinywarden_v1_MsgType_MSG_TYPE_ALERT = 2,
+    tinywarden_v1_MsgType_MSG_TYPE_NODE_EVENT = 3,
+    tinywarden_v1_MsgType_MSG_TYPE_COMMAND = 4
+} tinywarden_v1_MsgType;
 
 /* Bit positions in `excluded_sensors` masks are these values. */
 typedef enum _tinywarden_v1_Sensor {
@@ -90,12 +91,14 @@ typedef enum _tinywarden_v1_InjectLine {
 
 /* Struct definitions */
 typedef PB_BYTES_ARRAY_T(384) tinywarden_v1_Envelope_body_t;
-typedef PB_BYTES_ARRAY_T(16) tinywarden_v1_Envelope_mac_t;
-/* Every MQTT payload is an Envelope. The MAC is computed over `body` exactly as
- transmitted, so it never depends on re-encoding a decoded message. */
+/* Every MQTT payload is an Envelope. mac = HMAC-SHA256(key, "TW1" || type as one
+ byte || body)[:16], over `body` exactly as transmitted. Including the type stops
+ a signed Alert or NodeEvent from being replayed as a Record: they share field
+ numbers and the device key, so the body alone would verify. */
 typedef struct _tinywarden_v1_Envelope {
     tinywarden_v1_Envelope_body_t body;
-    tinywarden_v1_Envelope_mac_t mac;
+    pb_byte_t mac[16];
+    tinywarden_v1_MsgType type;
 } tinywarden_v1_Envelope;
 
 typedef struct _tinywarden_v1_Sensors {
@@ -168,6 +171,8 @@ typedef struct _tinywarden_v1_Record {
     tinywarden_v1_Network network;
 } tinywarden_v1_Record;
 
+/* seq is the per-boot alert counter (replay ordering); record_seq is the record
+ that triggered it. */
 typedef struct _tinywarden_v1_Alert {
     uint32_t node_id;
     uint32_t boot_id;
@@ -179,6 +184,7 @@ typedef struct _tinywarden_v1_Alert {
     float confidence;
     uint32_t excluded_sensors;
     uint32_t model_version;
+    uint32_t record_seq;
 } tinywarden_v1_Alert;
 
 typedef struct _tinywarden_v1_NodeEvent {
@@ -188,6 +194,7 @@ typedef struct _tinywarden_v1_NodeEvent {
     tinywarden_v1_NodeEventKind kind;
     uint64_t command_counter;
     uint32_t detail;
+    uint32_t seq;
 } tinywarden_v1_NodeEvent;
 
 typedef struct _tinywarden_v1_ShimCommand {
@@ -210,6 +217,7 @@ typedef struct _tinywarden_v1_OtaCommand {
     uint32_t size;
     pb_byte_t sha256[32];
     uint32_t bundle_version;
+    uint64_t schema_hash;
 } tinywarden_v1_OtaCommand;
 
 typedef struct _tinywarden_v1_SensorCalibration {
@@ -242,9 +250,9 @@ extern "C" {
 #endif
 
 /* Helper constants for enums */
-#define _tinywarden_v1_Role_MIN tinywarden_v1_Role_ROLE_UNSPECIFIED
-#define _tinywarden_v1_Role_MAX tinywarden_v1_Role_ROLE_INJECTOR
-#define _tinywarden_v1_Role_ARRAYSIZE ((tinywarden_v1_Role)(tinywarden_v1_Role_ROLE_INJECTOR+1))
+#define _tinywarden_v1_MsgType_MIN tinywarden_v1_MsgType_MSG_TYPE_UNSPECIFIED
+#define _tinywarden_v1_MsgType_MAX tinywarden_v1_MsgType_MSG_TYPE_COMMAND
+#define _tinywarden_v1_MsgType_ARRAYSIZE ((tinywarden_v1_MsgType)(tinywarden_v1_MsgType_MSG_TYPE_COMMAND+1))
 
 #define _tinywarden_v1_Sensor_MIN tinywarden_v1_Sensor_SENSOR_UNSPECIFIED
 #define _tinywarden_v1_Sensor_MAX tinywarden_v1_Sensor_SENSOR_LUX2
@@ -274,6 +282,7 @@ extern "C" {
 #define _tinywarden_v1_InjectLine_MAX tinywarden_v1_InjectLine_INJECT_LINE_HEATER
 #define _tinywarden_v1_InjectLine_ARRAYSIZE ((tinywarden_v1_InjectLine)(tinywarden_v1_InjectLine_INJECT_LINE_HEATER+1))
 
+#define tinywarden_v1_Envelope_type_ENUMTYPE tinywarden_v1_MsgType
 
 
 
@@ -297,29 +306,29 @@ extern "C" {
 
 
 /* Initializer values for message structs */
-#define tinywarden_v1_Envelope_init_default      {{0, {0}}, {0, {0}}}
+#define tinywarden_v1_Envelope_init_default      {{0, {0}}, {0}, _tinywarden_v1_MsgType_MIN}
 #define tinywarden_v1_Sensors_init_default       {false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
 #define tinywarden_v1_Health_init_default        {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define tinywarden_v1_Network_init_default       {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define tinywarden_v1_Record_init_default        {0, 0, 0, 0, 0, 0, 0, false, tinywarden_v1_Sensors_init_default, false, tinywarden_v1_Health_init_default, false, tinywarden_v1_Network_init_default}
-#define tinywarden_v1_Alert_init_default         {0, 0, 0, 0, _tinywarden_v1_AlertKind_MIN, _tinywarden_v1_AlertState_MIN, _tinywarden_v1_Cause_MIN, 0, 0, 0}
-#define tinywarden_v1_NodeEvent_init_default     {0, 0, 0, _tinywarden_v1_NodeEventKind_MIN, 0, 0}
+#define tinywarden_v1_Alert_init_default         {0, 0, 0, 0, _tinywarden_v1_AlertKind_MIN, _tinywarden_v1_AlertState_MIN, _tinywarden_v1_Cause_MIN, 0, 0, 0, 0}
+#define tinywarden_v1_NodeEvent_init_default     {0, 0, 0, _tinywarden_v1_NodeEventKind_MIN, 0, 0, 0}
 #define tinywarden_v1_ShimCommand_init_default   {_tinywarden_v1_Sensor_MIN, _tinywarden_v1_ShimMode_MIN, 0, 0, 0}
 #define tinywarden_v1_InjectCommand_init_default {0, _tinywarden_v1_InjectLine_MIN, 0, 0}
-#define tinywarden_v1_OtaCommand_init_default    {"", 0, {0}, 0}
+#define tinywarden_v1_OtaCommand_init_default    {"", 0, {0}, 0, 0}
 #define tinywarden_v1_SensorCalibration_init_default {_tinywarden_v1_Sensor_MIN, 0, 0}
 #define tinywarden_v1_CalibrateCommand_init_default {0, 0, {tinywarden_v1_SensorCalibration_init_default, tinywarden_v1_SensorCalibration_init_default, tinywarden_v1_SensorCalibration_init_default, tinywarden_v1_SensorCalibration_init_default, tinywarden_v1_SensorCalibration_init_default, tinywarden_v1_SensorCalibration_init_default}}
 #define tinywarden_v1_Command_init_default       {0, 0, 0, {tinywarden_v1_ShimCommand_init_default}}
-#define tinywarden_v1_Envelope_init_zero         {{0, {0}}, {0, {0}}}
+#define tinywarden_v1_Envelope_init_zero         {{0, {0}}, {0}, _tinywarden_v1_MsgType_MIN}
 #define tinywarden_v1_Sensors_init_zero          {false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
 #define tinywarden_v1_Health_init_zero           {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define tinywarden_v1_Network_init_zero          {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 #define tinywarden_v1_Record_init_zero           {0, 0, 0, 0, 0, 0, 0, false, tinywarden_v1_Sensors_init_zero, false, tinywarden_v1_Health_init_zero, false, tinywarden_v1_Network_init_zero}
-#define tinywarden_v1_Alert_init_zero            {0, 0, 0, 0, _tinywarden_v1_AlertKind_MIN, _tinywarden_v1_AlertState_MIN, _tinywarden_v1_Cause_MIN, 0, 0, 0}
-#define tinywarden_v1_NodeEvent_init_zero        {0, 0, 0, _tinywarden_v1_NodeEventKind_MIN, 0, 0}
+#define tinywarden_v1_Alert_init_zero            {0, 0, 0, 0, _tinywarden_v1_AlertKind_MIN, _tinywarden_v1_AlertState_MIN, _tinywarden_v1_Cause_MIN, 0, 0, 0, 0}
+#define tinywarden_v1_NodeEvent_init_zero        {0, 0, 0, _tinywarden_v1_NodeEventKind_MIN, 0, 0, 0}
 #define tinywarden_v1_ShimCommand_init_zero      {_tinywarden_v1_Sensor_MIN, _tinywarden_v1_ShimMode_MIN, 0, 0, 0}
 #define tinywarden_v1_InjectCommand_init_zero    {0, _tinywarden_v1_InjectLine_MIN, 0, 0}
-#define tinywarden_v1_OtaCommand_init_zero       {"", 0, {0}, 0}
+#define tinywarden_v1_OtaCommand_init_zero       {"", 0, {0}, 0, 0}
 #define tinywarden_v1_SensorCalibration_init_zero {_tinywarden_v1_Sensor_MIN, 0, 0}
 #define tinywarden_v1_CalibrateCommand_init_zero {0, 0, {tinywarden_v1_SensorCalibration_init_zero, tinywarden_v1_SensorCalibration_init_zero, tinywarden_v1_SensorCalibration_init_zero, tinywarden_v1_SensorCalibration_init_zero, tinywarden_v1_SensorCalibration_init_zero, tinywarden_v1_SensorCalibration_init_zero}}
 #define tinywarden_v1_Command_init_zero          {0, 0, 0, {tinywarden_v1_ShimCommand_init_zero}}
@@ -327,6 +336,7 @@ extern "C" {
 /* Field tags (for use in manual encoding/decoding) */
 #define tinywarden_v1_Envelope_body_tag          1
 #define tinywarden_v1_Envelope_mac_tag           2
+#define tinywarden_v1_Envelope_type_tag          3
 #define tinywarden_v1_Sensors_t1_tag             1
 #define tinywarden_v1_Sensors_rh1_tag            2
 #define tinywarden_v1_Sensors_t1_bmp_tag         3
@@ -381,12 +391,14 @@ extern "C" {
 #define tinywarden_v1_Alert_confidence_tag       8
 #define tinywarden_v1_Alert_excluded_sensors_tag 9
 #define tinywarden_v1_Alert_model_version_tag    10
+#define tinywarden_v1_Alert_record_seq_tag       11
 #define tinywarden_v1_NodeEvent_node_id_tag      1
 #define tinywarden_v1_NodeEvent_boot_id_tag      2
 #define tinywarden_v1_NodeEvent_node_ms_tag      3
 #define tinywarden_v1_NodeEvent_kind_tag         4
 #define tinywarden_v1_NodeEvent_command_counter_tag 5
 #define tinywarden_v1_NodeEvent_detail_tag       6
+#define tinywarden_v1_NodeEvent_seq_tag          7
 #define tinywarden_v1_ShimCommand_sensor_tag     1
 #define tinywarden_v1_ShimCommand_mode_tag       2
 #define tinywarden_v1_ShimCommand_delay_ms_tag   3
@@ -400,6 +412,7 @@ extern "C" {
 #define tinywarden_v1_OtaCommand_size_tag        2
 #define tinywarden_v1_OtaCommand_sha256_tag      3
 #define tinywarden_v1_OtaCommand_bundle_version_tag 4
+#define tinywarden_v1_OtaCommand_schema_hash_tag 5
 #define tinywarden_v1_SensorCalibration_sensor_tag 1
 #define tinywarden_v1_SensorCalibration_offset_tag 2
 #define tinywarden_v1_SensorCalibration_gain_tag 3
@@ -415,7 +428,8 @@ extern "C" {
 /* Struct field encoding specification for nanopb */
 #define tinywarden_v1_Envelope_FIELDLIST(X, a) \
 X(a, STATIC,   SINGULAR, BYTES,    body,              1) \
-X(a, STATIC,   SINGULAR, BYTES,    mac,               2)
+X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, mac,               2) \
+X(a, STATIC,   SINGULAR, UENUM,    type,              3)
 #define tinywarden_v1_Envelope_CALLBACK NULL
 #define tinywarden_v1_Envelope_DEFAULT NULL
 
@@ -492,7 +506,8 @@ X(a, STATIC,   SINGULAR, UENUM,    state,             6) \
 X(a, STATIC,   SINGULAR, UENUM,    cause,             7) \
 X(a, STATIC,   SINGULAR, FLOAT,    confidence,        8) \
 X(a, STATIC,   SINGULAR, UINT32,   excluded_sensors,   9) \
-X(a, STATIC,   SINGULAR, UINT32,   model_version,    10)
+X(a, STATIC,   SINGULAR, UINT32,   model_version,    10) \
+X(a, STATIC,   SINGULAR, UINT32,   record_seq,       11)
 #define tinywarden_v1_Alert_CALLBACK NULL
 #define tinywarden_v1_Alert_DEFAULT NULL
 
@@ -502,7 +517,8 @@ X(a, STATIC,   SINGULAR, UINT32,   boot_id,           2) \
 X(a, STATIC,   SINGULAR, UINT64,   node_ms,           3) \
 X(a, STATIC,   SINGULAR, UENUM,    kind,              4) \
 X(a, STATIC,   SINGULAR, UINT64,   command_counter,   5) \
-X(a, STATIC,   SINGULAR, UINT32,   detail,            6)
+X(a, STATIC,   SINGULAR, UINT32,   detail,            6) \
+X(a, STATIC,   SINGULAR, UINT32,   seq,               7)
 #define tinywarden_v1_NodeEvent_CALLBACK NULL
 #define tinywarden_v1_NodeEvent_DEFAULT NULL
 
@@ -527,7 +543,8 @@ X(a, STATIC,   SINGULAR, UINT32,   duration_ms,       4)
 X(a, STATIC,   SINGULAR, STRING,   url,               1) \
 X(a, STATIC,   SINGULAR, UINT32,   size,              2) \
 X(a, STATIC,   SINGULAR, FIXED_LENGTH_BYTES, sha256,            3) \
-X(a, STATIC,   SINGULAR, UINT32,   bundle_version,    4)
+X(a, STATIC,   SINGULAR, UINT32,   bundle_version,    4) \
+X(a, STATIC,   SINGULAR, FIXED64,  schema_hash,       5)
 #define tinywarden_v1_OtaCommand_CALLBACK NULL
 #define tinywarden_v1_OtaCommand_DEFAULT NULL
 
@@ -590,15 +607,15 @@ extern const pb_msgdesc_t tinywarden_v1_Command_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define TINYWARDEN_V1_TINYWARDEN_PB_H_MAX_SIZE   tinywarden_v1_Envelope_size
-#define tinywarden_v1_Alert_size                 52
+#define tinywarden_v1_Alert_size                 58
 #define tinywarden_v1_CalibrateCommand_size      90
-#define tinywarden_v1_Command_size               163
-#define tinywarden_v1_Envelope_size              405
+#define tinywarden_v1_Command_size               172
+#define tinywarden_v1_Envelope_size              407
 #define tinywarden_v1_Health_size                78
 #define tinywarden_v1_InjectCommand_size         20
 #define tinywarden_v1_Network_size               60
-#define tinywarden_v1_NodeEvent_size             42
-#define tinywarden_v1_OtaCommand_size            143
+#define tinywarden_v1_NodeEvent_size             48
+#define tinywarden_v1_OtaCommand_size            152
 #define tinywarden_v1_Record_size                246
 #define tinywarden_v1_SensorCalibration_size     12
 #define tinywarden_v1_Sensors_size               52

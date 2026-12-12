@@ -7,12 +7,13 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
 
-class Role(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+class MsgType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
-    ROLE_UNSPECIFIED: _ClassVar[Role]
-    ROLE_NODE: _ClassVar[Role]
-    ROLE_REF: _ClassVar[Role]
-    ROLE_INJECTOR: _ClassVar[Role]
+    MSG_TYPE_UNSPECIFIED: _ClassVar[MsgType]
+    MSG_TYPE_RECORD: _ClassVar[MsgType]
+    MSG_TYPE_ALERT: _ClassVar[MsgType]
+    MSG_TYPE_NODE_EVENT: _ClassVar[MsgType]
+    MSG_TYPE_COMMAND: _ClassVar[MsgType]
 
 class Sensor(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -83,10 +84,11 @@ class InjectLine(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     INJECT_LINE_SLOW_EDGES: _ClassVar[InjectLine]
     INJECT_LINE_DHT_BROWNOUT: _ClassVar[InjectLine]
     INJECT_LINE_HEATER: _ClassVar[InjectLine]
-ROLE_UNSPECIFIED: Role
-ROLE_NODE: Role
-ROLE_REF: Role
-ROLE_INJECTOR: Role
+MSG_TYPE_UNSPECIFIED: MsgType
+MSG_TYPE_RECORD: MsgType
+MSG_TYPE_ALERT: MsgType
+MSG_TYPE_NODE_EVENT: MsgType
+MSG_TYPE_COMMAND: MsgType
 SENSOR_UNSPECIFIED: Sensor
 SENSOR_T1_AHT20: Sensor
 SENSOR_T1_BMP280: Sensor
@@ -138,12 +140,14 @@ INJECT_LINE_DHT_BROWNOUT: InjectLine
 INJECT_LINE_HEATER: InjectLine
 
 class Envelope(_message.Message):
-    __slots__ = ("body", "mac")
+    __slots__ = ("body", "mac", "type")
     BODY_FIELD_NUMBER: _ClassVar[int]
     MAC_FIELD_NUMBER: _ClassVar[int]
+    TYPE_FIELD_NUMBER: _ClassVar[int]
     body: bytes
     mac: bytes
-    def __init__(self, body: _Optional[bytes] = ..., mac: _Optional[bytes] = ...) -> None: ...
+    type: MsgType
+    def __init__(self, body: _Optional[bytes] = ..., mac: _Optional[bytes] = ..., type: _Optional[_Union[MsgType, str]] = ...) -> None: ...
 
 class Sensors(_message.Message):
     __slots__ = ("t1", "rh1", "t1_bmp", "p1", "t2", "rh2", "t2_fresh", "t3", "rh3", "lux1", "lux2")
@@ -250,7 +254,7 @@ class Record(_message.Message):
     def __init__(self, node_id: _Optional[int] = ..., boot_id: _Optional[int] = ..., seq: _Optional[int] = ..., node_ms: _Optional[int] = ..., fw_ver: _Optional[int] = ..., schema_hash: _Optional[int] = ..., cal_id: _Optional[int] = ..., sensors: _Optional[_Union[Sensors, _Mapping]] = ..., health: _Optional[_Union[Health, _Mapping]] = ..., network: _Optional[_Union[Network, _Mapping]] = ...) -> None: ...
 
 class Alert(_message.Message):
-    __slots__ = ("node_id", "boot_id", "seq", "node_ms", "kind", "state", "cause", "confidence", "excluded_sensors", "model_version")
+    __slots__ = ("node_id", "boot_id", "seq", "node_ms", "kind", "state", "cause", "confidence", "excluded_sensors", "model_version", "record_seq")
     NODE_ID_FIELD_NUMBER: _ClassVar[int]
     BOOT_ID_FIELD_NUMBER: _ClassVar[int]
     SEQ_FIELD_NUMBER: _ClassVar[int]
@@ -261,6 +265,7 @@ class Alert(_message.Message):
     CONFIDENCE_FIELD_NUMBER: _ClassVar[int]
     EXCLUDED_SENSORS_FIELD_NUMBER: _ClassVar[int]
     MODEL_VERSION_FIELD_NUMBER: _ClassVar[int]
+    RECORD_SEQ_FIELD_NUMBER: _ClassVar[int]
     node_id: int
     boot_id: int
     seq: int
@@ -271,23 +276,26 @@ class Alert(_message.Message):
     confidence: float
     excluded_sensors: int
     model_version: int
-    def __init__(self, node_id: _Optional[int] = ..., boot_id: _Optional[int] = ..., seq: _Optional[int] = ..., node_ms: _Optional[int] = ..., kind: _Optional[_Union[AlertKind, str]] = ..., state: _Optional[_Union[AlertState, str]] = ..., cause: _Optional[_Union[Cause, str]] = ..., confidence: _Optional[float] = ..., excluded_sensors: _Optional[int] = ..., model_version: _Optional[int] = ...) -> None: ...
+    record_seq: int
+    def __init__(self, node_id: _Optional[int] = ..., boot_id: _Optional[int] = ..., seq: _Optional[int] = ..., node_ms: _Optional[int] = ..., kind: _Optional[_Union[AlertKind, str]] = ..., state: _Optional[_Union[AlertState, str]] = ..., cause: _Optional[_Union[Cause, str]] = ..., confidence: _Optional[float] = ..., excluded_sensors: _Optional[int] = ..., model_version: _Optional[int] = ..., record_seq: _Optional[int] = ...) -> None: ...
 
 class NodeEvent(_message.Message):
-    __slots__ = ("node_id", "boot_id", "node_ms", "kind", "command_counter", "detail")
+    __slots__ = ("node_id", "boot_id", "node_ms", "kind", "command_counter", "detail", "seq")
     NODE_ID_FIELD_NUMBER: _ClassVar[int]
     BOOT_ID_FIELD_NUMBER: _ClassVar[int]
     NODE_MS_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     COMMAND_COUNTER_FIELD_NUMBER: _ClassVar[int]
     DETAIL_FIELD_NUMBER: _ClassVar[int]
+    SEQ_FIELD_NUMBER: _ClassVar[int]
     node_id: int
     boot_id: int
     node_ms: int
     kind: NodeEventKind
     command_counter: int
     detail: int
-    def __init__(self, node_id: _Optional[int] = ..., boot_id: _Optional[int] = ..., node_ms: _Optional[int] = ..., kind: _Optional[_Union[NodeEventKind, str]] = ..., command_counter: _Optional[int] = ..., detail: _Optional[int] = ...) -> None: ...
+    seq: int
+    def __init__(self, node_id: _Optional[int] = ..., boot_id: _Optional[int] = ..., node_ms: _Optional[int] = ..., kind: _Optional[_Union[NodeEventKind, str]] = ..., command_counter: _Optional[int] = ..., detail: _Optional[int] = ..., seq: _Optional[int] = ...) -> None: ...
 
 class ShimCommand(_message.Message):
     __slots__ = ("sensor", "mode", "delay_ms", "duration_ms", "magnitude")
@@ -316,16 +324,18 @@ class InjectCommand(_message.Message):
     def __init__(self, target_node: _Optional[int] = ..., line: _Optional[_Union[InjectLine, str]] = ..., delay_ms: _Optional[int] = ..., duration_ms: _Optional[int] = ...) -> None: ...
 
 class OtaCommand(_message.Message):
-    __slots__ = ("url", "size", "sha256", "bundle_version")
+    __slots__ = ("url", "size", "sha256", "bundle_version", "schema_hash")
     URL_FIELD_NUMBER: _ClassVar[int]
     SIZE_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     BUNDLE_VERSION_FIELD_NUMBER: _ClassVar[int]
+    SCHEMA_HASH_FIELD_NUMBER: _ClassVar[int]
     url: str
     size: int
     sha256: bytes
     bundle_version: int
-    def __init__(self, url: _Optional[str] = ..., size: _Optional[int] = ..., sha256: _Optional[bytes] = ..., bundle_version: _Optional[int] = ...) -> None: ...
+    schema_hash: int
+    def __init__(self, url: _Optional[str] = ..., size: _Optional[int] = ..., sha256: _Optional[bytes] = ..., bundle_version: _Optional[int] = ..., schema_hash: _Optional[int] = ...) -> None: ...
 
 class SensorCalibration(_message.Message):
     __slots__ = ("sensor", "offset", "gain")

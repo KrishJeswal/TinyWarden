@@ -2,18 +2,22 @@ syntax = "proto3";
 
 package tinywarden.v1;
 
-// Every MQTT payload is an Envelope. The MAC is computed over `body` exactly as
-// transmitted, so it never depends on re-encoding a decoded message.
+enum MsgType {
+  MSG_TYPE_UNSPECIFIED = 0;
+  MSG_TYPE_RECORD = 1;
+  MSG_TYPE_ALERT = 2;
+  MSG_TYPE_NODE_EVENT = 3;
+  MSG_TYPE_COMMAND = 4;
+}
+
+// Every MQTT payload is an Envelope. mac = HMAC-SHA256(key, "TW1" || type as one
+// byte || body)[:16], over `body` exactly as transmitted. Including the type stops
+// a signed Alert or NodeEvent from being replayed as a Record: they share field
+// numbers and the device key, so the body alone would verify.
 message Envelope {
   bytes body = 1;
   bytes mac = 2;
-}
-
-enum Role {
-  ROLE_UNSPECIFIED = 0;
-  ROLE_NODE = 1;
-  ROLE_REF = 2;
-  ROLE_INJECTOR = 3;
+  MsgType type = 3;
 }
 
 // Bit positions in `excluded_sensors` masks are these values.
@@ -112,6 +116,8 @@ enum Cause {
   CAUSE_UNKNOWN = 10;
 }
 
+// seq is the per-boot alert counter (replay ordering); record_seq is the record
+// that triggered it.
 message Alert {
   uint32 node_id = 1;
   uint32 boot_id = 2;
@@ -123,6 +129,7 @@ message Alert {
   float confidence = 8;
   uint32 excluded_sensors = 9;
   uint32 model_version = 10;
+  uint32 record_seq = 11;
 }
 
 enum NodeEventKind {
@@ -144,6 +151,7 @@ message NodeEvent {
   NodeEventKind kind = 4;
   uint64 command_counter = 5;
   uint32 detail = 6;
+  uint32 seq = 7;
 }
 
 enum ShimMode {
@@ -185,6 +193,7 @@ message OtaCommand {
   uint32 size = 2;
   bytes sha256 = 3;
   uint32 bundle_version = 4;
+  fixed64 schema_hash = 5;
 }
 
 message SensorCalibration {
