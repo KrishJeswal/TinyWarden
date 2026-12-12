@@ -60,3 +60,41 @@ def test_every_signed_message_carries_a_replay_counter() -> None:
     assert "seq" in pb.Alert.DESCRIPTOR.fields_by_name
     assert "seq" in pb.NodeEvent.DESCRIPTOR.fields_by_name
     assert "counter" in pb.Command.DESCRIPTOR.fields_by_name
+
+
+@pytest.mark.parametrize("bad_type", [0, 256, -1])
+def test_out_of_range_type_is_rejected_not_crashed(bad_type: int) -> None:
+    env = pb.Envelope(body=_record_body(), mac=b"\x00" * MAC_LEN)
+    env.type = bad_type  # pyright: ignore[reportAttributeAccessIssue]
+    with pytest.raises(EnvelopeError, match="type"):
+        open_envelope(env, pb.MSG_TYPE_RECORD, KEY)
+
+
+def test_out_of_range_type_decoded_from_the_wire_is_rejected() -> None:
+    wire = pb.Envelope(body=_record_body(), mac=b"\x00" * MAC_LEN).SerializeToString()
+    env = pb.Envelope.FromString(wire + b"\x18\x80\x02")
+    assert env.type == 256
+    with pytest.raises(EnvelopeError):
+        open_envelope(env, pb.MSG_TYPE_RECORD, KEY)
+
+
+def test_seal_refuses_an_out_of_range_type() -> None:
+    with pytest.raises(EnvelopeError):
+        seal(256, b"", KEY)  # pyright: ignore[reportArgumentType]
+
+
+def test_mac_input_known_answer() -> None:
+    assert mac_input(pb.MSG_TYPE_RECORD, b"x") == b"TW1\x01x"
+
+
+def test_envelope_fixture_mac_known_answer() -> None:
+    import hashlib
+    import hmac
+    from pathlib import Path
+
+    fixtures = Path(__file__).parents[3] / "firmware/host_tests/fixtures"
+    record = (fixtures / "record.bin").read_bytes()
+    env = pb.Envelope.FromString((fixtures / "envelope.bin").read_bytes())
+    expected = hmac.new(bytes(range(32)), b"TW1\x01" + record, hashlib.sha256).digest()[:16]
+    assert env.type == 1
+    assert env.mac == expected
