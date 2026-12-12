@@ -117,6 +117,21 @@ static void test_python_command_decodes_oneof(void)
     TEST_ASSERT_EQUAL_UINT32(120000, cmd.action.shim.duration_ms);
 }
 
+static void test_truncated_record_is_rejected(void)
+{
+    uint8_t buf[tinywarden_v1_Record_size];
+    size_t len = read_fixture("record.bin", buf, sizeof buf);
+    for (size_t cut = 1; cut < len; cut++) {
+        tinywarden_v1_Record rec = tinywarden_v1_Record_init_zero;
+        pb_istream_t in = pb_istream_from_buffer(buf, len - cut);
+        bool ok = pb_decode(&in, tinywarden_v1_Record_fields, &rec);
+        if (ok) {
+            TEST_ASSERT_FALSE_MESSAGE(rec.has_network && rec.network.rssi_dbm == -71,
+                                      "a truncated record decoded to the full message");
+        }
+    }
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -124,5 +139,6 @@ int main(void)
     RUN_TEST(test_c_command_encoding_matches_python_bytes);
     RUN_TEST(test_python_record_decodes_with_presence);
     RUN_TEST(test_python_command_decodes_oneof);
+    RUN_TEST(test_truncated_record_is_rejected);
     return UNITY_END();
 }

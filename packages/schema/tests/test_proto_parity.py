@@ -20,3 +20,18 @@ def test_record_fixture_decodes_with_presence() -> None:
     assert rec.sensors.HasField("lux1") and rec.sensors.lux1 == 0.0
     assert not rec.sensors.HasField("lux2")
     assert not rec.sensors.HasField("t1_bmp")
+
+
+def test_truncated_record_never_decodes_to_the_full_message() -> None:
+    from google.protobuf.message import DecodeError
+
+    from tw_schema import pb
+
+    data = (fixtures.FIXTURE_DIR / "record.bin").read_bytes()
+    full = pb.Record.FromString(data)
+    for cut in range(1, len(data)):
+        try:
+            partial = pb.Record.FromString(data[:-cut])
+        except DecodeError:
+            continue
+        assert partial != full
