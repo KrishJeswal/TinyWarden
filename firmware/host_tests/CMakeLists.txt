@@ -6,6 +6,14 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 
 set(COMPONENTS ${CMAKE_CURRENT_LIST_DIR}/../components)
 
+# Set before any target so vendored nanopb and Unity build with the same warnings.
+if(MSVC)
+    add_compile_options(/W4 /WX)
+    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
+else()
+    add_compile_options(-Wall -Wextra -Werror)
+endif()
+
 add_library(unity STATIC unity/unity.c)
 target_include_directories(unity PUBLIC unity)
 
@@ -16,12 +24,6 @@ add_library(twproto STATIC
     ${COMPONENTS}/twproto/gen/tinywarden.pb.c
 )
 target_include_directories(twproto PUBLIC ${COMPONENTS}/twproto/nanopb ${COMPONENTS}/twproto/gen)
-
-if(MSVC)
-    add_compile_options(/W4 /WX)
-else()
-    add_compile_options(-Wall -Wextra -Werror)
-endif()
 
 enable_testing()
 
