@@ -1,0 +1,1645 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TinyWarden Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<style>
+/* Layout: bench or fridge schematic (left) beside the event console (right); node pipeline, hub and data path, evaluation and model updates stack below. */
+:root {
+  color-scheme: dark;
+  --bg: #000000;
+  --panel: #141414;
+  --panel-2: #1c1c1c;
+  --line: #2a2a2a;
+  --line-2: #3a3a3a;
+  --fg: #ececec;
+  --muted: #a8a8a8;
+  --faint: #8c8c8c;
+  --well: #000000;
+  --cable: #555555;
+  --th1: #e08a4a;
+  --th2: #d9b24a;
+  --th3: #d0607a;
+  --reed1: #7cc7a0;
+  --reed2: #4fa7b8;
+  --warm: #ef7a4c;
+  --cold: #5aa8f0;
+  --record: #cfcac3;
+  --inject: #a585e8;
+  --alert: #ef5b4c;
+  --attack: #ff4f8b;
+  --ota: #49c6e5;
+  --ok: #5fbf7a;
+  --warn: #e3b341;
+  --crit: #ef5b4c;
+  --recover: #6aa7e8;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-cond: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body {
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 40px;
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+button, select, input { font: inherit; color: inherit; }
+.wrap { max-width: 1440px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header.top {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line);
+  padding-block: 12px;
+  display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between;
+}
+.brand { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; min-width: 0; }
+.brand h1 { font-family: var(--font-cond); font-weight: 600; font-size: 28px; letter-spacing: 0.01em; margin: 0; }
+.brand span { color: var(--muted); font-size: 14px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.clock { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 14px; color: var(--fg); padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); white-space: nowrap; }
+.clock b { color: var(--muted); font-weight: 400; }
+@media (max-width: 700px) { header.top { position: static; } }
+.btn { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--ota); outline-offset: 2px; }
+.btn.primary { background: var(--fg); border-color: var(--fg); color: var(--bg); font-weight: 600; }
+.btn.primary:hover { background: #ffffff; border-color: #ffffff; }
+.btn.small { padding: 3px 8px; font-size: 13px; }
+.btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; }
+.seg button { background: var(--panel); border: 0; padding: 6px 10px; cursor: pointer; font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 -2px 0 var(--fg); }
+label.sel { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+select { background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px; padding: 5px 8px; color: var(--fg); }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.toggle input { accent-color: var(--fg); }
+
+section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.panel h2 { font-family: var(--font-cond); font-weight: 600; font-size: 20px; margin: 0 0 4px; text-wrap: balance; }
+.panel .lede { color: var(--muted); margin: 0 0 14px; max-width: 78ch; font-size: 14px; }
+.eyebrow { font-size: 13px; color: var(--faint); }
+.num { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; margin-right: 8px; border-radius: 5px; background: var(--line); color: var(--fg); font-family: var(--font-mono); font-size: 13px; font-weight: 600; vertical-align: 1px; }
+.stage.active .num { background: var(--warn); color: var(--bg); }
+
+.bench { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; }
+@media (max-width: 1100px) { .bench { grid-template-columns: minmax(0, 1fr); } }
+.bench > * { min-width: 0; }
+.svgbox { overflow-x: auto; max-width: 100%; }
+#testbed { width: 100%; min-width: 560px; height: auto; display: block; }
+#testbed text { font-family: var(--font-ui); }
+#testbed .mono { font-family: var(--font-mono); }
+.nodeg { cursor: pointer; }
+.nodeg:focus-visible rect.frame { stroke: var(--ota); stroke-width: 3; }
+
+.console { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.box { border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: var(--panel-2); display: flex; flex-direction: column; gap: 10px; }
+.box h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.formgrid { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+.formgrid label { font-size: 13px; color: var(--muted); }
+.formgrid select { width: 100%; }
+.hint { font-size: 13px; color: var(--muted); }
+.hint.mono { font-family: var(--font-mono); }
+.scen { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.scen .btn { text-align: left; font-size: 13px; padding: 6px 8px; }
+.legend { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.sq { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; }
+
+.inspector { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 1100px) { .inspector { grid-template-columns: minmax(0, 1fr); } }
+.insp-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.nodetabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.nodetabs button { font-family: var(--font-mono); font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--panel-2); cursor: pointer; color: var(--muted); }
+.nodetabs button[aria-pressed="true"] { color: var(--bg); background: var(--fg); border-color: var(--fg); font-weight: 600; }
+.pill { font-family: var(--font-mono); font-size: 13px; padding: 2px 8px; border-radius: 999px; border: 1px solid currentColor; letter-spacing: 0.04em; }
+.st-NORMAL { color: var(--ok); }
+.st-SUSPECT { color: var(--warn); }
+.st-DEGRADED { color: var(--crit); }
+.st-RECOVERING { color: var(--recover); }
+.charts { display: flex; flex-direction: column; gap: 10px; }
+.chart { border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 8px 10px 6px; }
+.chart .ct { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: 13px; color: var(--muted); }
+.chart .ct b { color: var(--fg); font-weight: 500; }
+.chart canvas { width: 100%; height: 120px; display: block; margin-top: 4px; }
+.chart .keys { display: inline-flex; gap: 10px; flex-wrap: wrap; }
+.chart .keys span { display: inline-flex; align-items: center; gap: 4px; }
+
+.stages { display: flex; flex-direction: column; gap: 10px; }
+.stage { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel-2); }
+.stage .sh { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.stage .sh h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.stage .sh .eyebrow { white-space: normal; text-align: right; }
+.stage.active { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--panel-2)); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 13px; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--line-2); color: var(--muted); }
+.chip.on { color: var(--warn); border-color: var(--warn); }
+.chip.bad { color: var(--crit); border-color: var(--crit); }
+.bars { display: grid; grid-template-columns: 128px minmax(0, 1fr) 54px; gap: 3px 8px; align-items: center; font-size: 13px; }
+.bars .lab { font-family: var(--font-mono); color: var(--muted); font-size: 13px; }
+.bars .val { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; font-size: 13px; }
+.track { position: relative; height: 10px; background: var(--well); border-radius: 3px; overflow: hidden; }
+.track .fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 3px; }
+.track.center .fill { left: 50%; }
+.track .thr { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--fg); opacity: 0.55; }
+.track.center::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--line-2); }
+.sm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sm .s { font-family: var(--font-mono); font-size: 13px; padding: 4px 8px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--faint); }
+.sm .s.cur { color: var(--bg); font-weight: 600; }
+.sm .arrow { color: var(--faint); font-size: 13px; }
+.kofm { display: inline-flex; gap: 4px; margin-left: 6px; }
+.kofm i { width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--line-2); display: inline-block; }
+.kofm i.on { background: var(--warn); border-color: var(--warn); }
+.note { font-size: 13px; color: var(--muted); }
+.note b { color: var(--fg); font-weight: 500; }
+pre.rec { font-family: var(--font-mono); font-size: 13px; line-height: 1.5; background: var(--well); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 260px; overflow: auto; margin: 0; color: var(--fg); }
+.pins { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; font-size: 13px; align-items: center; }
+.pins .p { font-family: var(--font-mono); color: var(--muted); font-size: 13px; }
+.pins .m { font-family: var(--font-mono); color: var(--faint); font-size: 13px; text-align: right; }
+.led { width: 10px; height: 10px; border-radius: 50%; display: inline-block; background: var(--well); border: 1px solid var(--line-2); margin-right: 6px; vertical-align: -1px; }
+.led.on { background: var(--warn); border-color: var(--warn); box-shadow: 0 0 6px var(--warn); }
+
+.flow { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1100px) { .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fstep { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--panel-2); display: flex; flex-direction: column; gap: 4px; position: relative; min-width: 0; }
+.fstep .eyebrow { display: flex; align-items: center; color: var(--muted); }
+.fstep .eyebrow .num { margin-right: 6px; }
+.fstep h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.fstep .v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 20px; }
+.fstep .s { font-size: 13px; color: var(--muted); }
+.fstep.pulse { border-color: var(--ota); background: color-mix(in srgb, var(--ota) 6%, var(--panel-2)); }
+.fstep.warn { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--panel-2)); }
+.flowbar { height: 4px; border-radius: 2px; background: var(--line); position: relative; overflow: hidden; margin-top: 2px; }
+.flowbar i { position: absolute; top: 0; bottom: 0; width: 30%; background: var(--record); opacity: 0.6; animation: slide 1.6s linear infinite; }
+@keyframes slide { from { left: -30%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .flowbar i { animation: none; left: 35%; } }
+
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--panel-2); }
+.tile .v { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: 28px; }
+.tile .s { font-size: 13px; color: var(--muted); }
+.evalgrid > * { min-width: 0; }
+.evalgrid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 1100px) { .evalgrid { grid-template-columns: minmax(0, 1fr); } }
+.tablebox { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-family: var(--font-mono); font-weight: 500; font-size: 13px; background: var(--panel-2); position: sticky; top: 0; }
+td.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.res-ok { color: var(--ok); }
+.res-bad { color: var(--crit); }
+.res-pend { color: var(--warn); }
+.res-quiet { color: var(--muted); }
+.alerts { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+.alert { border: 1px solid var(--line); border-left: 3px solid var(--alert); border-radius: 6px; padding: 8px 10px; background: var(--panel-2); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; font-size: 13px; }
+.alert .t { font-family: var(--font-mono); color: var(--muted); }
+.alert .acts { display: flex; gap: 6px; align-items: start; }
+.alert.done { opacity: 0.6; border-left-color: var(--line-2); }
+.alert.exc-warm { border-left-color: var(--warm); background: color-mix(in srgb, var(--warm) 8%, var(--panel-2)); }
+.alert.exc-freeze { border-left-color: var(--cold); background: color-mix(in srgb, var(--cold) 8%, var(--panel-2)); }
+.alert.hub { border-left-color: var(--attack); }
+.alert.notice { border-left-color: var(--line-2); }
+.exc { font-size: 13px; font-weight: 600; }
+.pill.exc { font-family: var(--font-ui); }
+.exc.warm { color: var(--warm); }
+.exc.freeze { color: var(--cold); }
+
+.upd { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; }
+@media (max-width: 1100px) { .upd { grid-template-columns: minmax(0, 1fr); } }
+.gates { display: flex; flex-direction: column; gap: 6px; }
+.gate { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+.gate .ic { font-family: var(--font-mono); text-align: center; color: var(--faint); }
+.gate.run { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 6%, var(--panel-2)); }
+.gate.run .ic { color: var(--warn); }
+.gate.pass .ic { color: var(--ok); }
+.gate.fail { border-color: var(--crit); background: color-mix(in srgb, var(--crit) 6%, var(--panel-2)); }
+.gate.fail .ic { color: var(--crit); }
+.gate .m { font-family: var(--font-mono); color: var(--muted); font-size: 13px; }
+.fleet { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 600px) { .fleet { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.fn { border: 1px solid var(--line); border-radius: 6px; padding: 6px; text-align: center; background: var(--panel-2); font-family: var(--font-mono); font-size: 13px; }
+.fn b { display: block; font-size: 13px; color: var(--fg); }
+.fn .slot { color: var(--muted); }
+.fn.new { border-color: var(--ota); background: color-mix(in srgb, var(--ota) 6%, var(--panel-2)); }
+.drift { display: grid; grid-template-columns: 34px minmax(0, 1fr) 42px; gap: 4px 8px; align-items: center; font-size: 13px; }
+.badge { font-size: 13px; color: var(--fg); border: 1px dashed var(--faint); border-radius: 6px; padding: 3px 9px; white-space: nowrap; }
+.legend-strip { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.legend-strip span { display: inline-flex; align-items: center; gap: 6px; }
+details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: ""; flex: none; border-left: 7px solid var(--muted); border-top: 5px solid transparent; border-bottom: 5px solid transparent; transition: transform 0.15s; }
+details[open] > summary::before { transform: rotate(90deg); }
+details > summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 3px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { details > summary::before { transition: none; } }
+.drawer > summary h3 { margin: 0; }
+.drawer .sub { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+.drawer .sub h4 { margin: 0; font-size: 14px; font-weight: 600; }
+.chart-fold > summary { font-size: 13px; color: var(--muted); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.chart-fold > summary b { color: var(--fg); font-weight: 500; }
+.chart-fold[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: 0; }
+.chart-fold > .chart { border-top-left-radius: 0; border-top-right-radius: 0; }
+.side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stage.fold > summary h4 { margin: 0 auto 0 0; font-size: 14px; font-weight: 600; }
+.stage.fold[open] > summary { margin-bottom: 8px; }
+.panel-fold > summary { flex-wrap: wrap; }
+.panel-fold > summary h2 { margin: 0; }
+.panel-fold > summary .lede { margin: 0; }
+.panel-fold[open] > summary { margin-bottom: 14px; }
+</style></head><body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>TinyWarden</h1>
+      <span>Hospital cold-chain monitoring, end to end</span>
+      <span class="badge">Synthetic data, rule-based models</span>
+    </div>
+    <div class="controls">
+      <div class="clock" id="clock" aria-live="off"><b>T+</b>00:00:00 <b>hop</b> 0</div>
+      <button class="btn primary" id="play" aria-label="Pause">Pause</button>
+      <div class="seg" role="group" aria-label="Speed" id="speed">
+        <button data-v="1" aria-pressed="false">1×</button>
+        <button data-v="4" aria-pressed="false">4×</button>
+        <button data-v="8" aria-pressed="true">8×</button>
+        <button data-v="32" aria-pressed="false">32×</button>
+      </div>
+      <label class="sel" for="envSel">Environment
+        <select id="envSel"><option value="bench">Bench testbed</option><option value="fridge">Fridge run, 2–8 °C</option></select>
+      </label>
+      <button class="btn" id="reset">Reset</button>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="bench">
+      <div>
+        <h2 id="benchTitle">The bench</h2>
+        <p class="lede" id="benchLede"></p>
+        <div class="svgbox"><svg id="testbed" viewBox="0 0 1000 640" role="img" aria-label="Testbed layout with live data flow"></svg></div>
+        <div class="legend-strip" aria-label="Legend">
+          <span><i class="dot" style="background:var(--record)"></i>Record (1 Hz)</span>
+          <span><i class="dot" style="background:var(--inject)"></i>Fault command</span>
+          <span><i class="dot" style="background:var(--alert)"></i>Cause alert</span>
+          <span><i class="dot" style="background:var(--warm)"></i>Excursion alarm</span>
+          <span><i class="dot" style="background:var(--attack)"></i>Attack traffic</span>
+          <span><i class="dot" style="background:var(--ota)"></i>Model update</span>
+          <span><i class="sq" style="background:var(--th1)"></i>Temp / humidity</span>
+          <span><i class="sq" style="background:var(--reed1)"></i>Door reed switch</span>
+        </div>
+      </div>
+      <div class="console">
+        <div class="box">
+          <h3>Guided scenarios</h3>
+          <div class="scen" id="scen"></div>
+          <p class="hint" id="scenHint">Each scenario pauses the scheduler, switches environment if needed, fires its events and selects the node to watch.</p>
+        </div>
+        <details class="box drawer">
+          <summary><h3>Manual control</h3></summary>
+          <div class="sub">
+            <h4>Scheduler</h4>
+            <label class="toggle" for="auto"><input type="checkbox" id="auto" checked> Run the event scheduler automatically</label>
+            <div class="formgrid">
+              <label for="mode">Mode</label>
+              <select id="mode"></select>
+            </div>
+            <p class="hint" id="modeHint"></p>
+          </div>
+          <div class="sub">
+            <h4>Fire an event now</h4>
+            <div class="formgrid">
+              <label for="evType">Event</label>
+              <select id="evType"></select>
+              <label for="evNode">Node</label>
+              <select id="evNode"></select>
+              <label for="evTarget">Target</label>
+              <select id="evTarget"></select>
+            </div>
+            <p class="hint" id="evHint"></p>
+            <button class="btn primary" id="fire">Schedule event</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="inspectorPanel">
+    <div class="insp-head">
+      <div>
+        <h2 id="inspTitle">Node N1</h2>
+        <p class="lede" style="margin:0">Runs on the node: the excursion monitor every second, the fault pipeline every 16 s hop over the last 64 records.</p>
+      </div>
+      <div class="nodetabs" id="nodetabs" role="group" aria-label="Select node"></div>
+    </div>
+    <div class="inspector">
+      <div class="charts">
+        <div class="chart"><div class="ct"><span><b>Temperature</b> °C, last 3 min</span><span class="keys"><span><i class="sq" style="background:var(--th1)"></i>t1 air</span><span><i class="sq" style="background:var(--th2)"></i>t2 air</span><span><i class="sq" style="background:var(--th3)"></i>t3 product</span><span><i class="sq" style="background:#ffffff"></i>voted product</span><span><i class="sq" style="background:var(--crit)"></i>band</span></span></div><canvas id="cT"></canvas></div>
+        <details class="chart-fold"><summary><span><b>Humidity</b> %RH</span></summary><div class="chart"><div class="ct"><span class="keys"><span><i class="sq" style="background:var(--th1)"></i>rh1</span><span><i class="sq" style="background:var(--th2)"></i>rh2</span><span><i class="sq" style="background:var(--th3)"></i>rh3 (bottle)</span></span></div><canvas id="cH"></canvas></div></details>
+        <div class="chart"><div class="ct"><span><b>Door</b> reed switches, up = open</span><span class="keys"><span><i class="sq" style="background:var(--reed1)"></i>reed1</span><span><i class="sq" style="background:var(--reed2)"></i>reed2</span></span></div><canvas id="cD"></canvas></div>
+        <div class="chart"><div class="ct"><span><b>Network</b> packets/s in (log scale)</span><span class="keys"><span><i class="sq" style="background:var(--attack)"></i>rx pkts/s</span><span><i class="sq" style="background:var(--inject)"></i>PUBACK RTT ms</span></span></div><canvas id="cN"></canvas></div>
+        <div class="chart"><div class="ct"><span><b>System</b> CPU % and bus errors</span><span class="keys"><span><i class="sq" style="background:var(--record)"></i>cpu0 %</span><span><i class="sq" style="background:var(--crit)"></i>I2C/DHT errors/s</span></span></div><canvas id="cS"></canvas></div>
+        <p class="note">Shaded bands are ground-truth events from the scheduler log. Red ticks are cause alerts; orange or blue ticks are excursion alarms. The white line is the node's voted product temperature, the value its warm and freeze alarms use.</p>
+      </div>
+      <div class="side">
+        <div class="stages" id="stages"></div>
+        <details class="stage fold"><summary><h4 id="pinsTitle">Fault board</h4><span class="note" id="pinsState"></span></summary><div class="pins" id="pins"></div></details>
+        <details class="stage fold"><summary><h4>Last record</h4><span class="note" id="recTopic"></span></summary><pre class="rec" id="rec"></pre></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Hub and data path</h2>
+    <p class="lede">Everything stays on the Pi; the hub adds a heartbeat for silent nodes and an integrity check that marks spoofed or replayed records untrusted.</p>
+    <div class="flow" id="flow"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Labels against detections</h2>
+    <p class="lede">Excursions are scored against the true product temperature; faults and intrusions against the scheduler's log.</p>
+    <div class="tiles" id="tiles"></div>
+    <div class="evalgrid">
+      <div>
+        <div class="eyebrow" style="margin-bottom:6px">events.parquet, newest first</div>
+        <div class="tablebox"><table id="evTable"><thead><tr><th>event_id</th><th>class</th><th>type</th><th>node</th><th>target</th><th>method</th><th>start</th><th>end</th><th>result</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div>
+        <div class="eyebrow" style="margin-bottom:6px">Dashboard on the Pi</div>
+        <div class="alerts" id="alerts"><p class="note">No alerts yet.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+   <details class="panel-fold">
+    <summary><h2>Model updates</h2><span class="lede">Drift flags a node for review but never retrains it; new models pass gates, one canary at a time.</span></summary>
+    <div class="upd">
+      <div class="box">
+        <h3>Per-node drift (PSI of the sensing score, last 10 min vs reference)</h3>
+        <div class="drift" id="drift"></div>
+        <p class="hint" id="fbHint"></p>
+      </div>
+      <div class="box">
+        <h3>Weekly retrain and over-the-air rollout</h3>
+        <div class="gates" id="gates"></div>
+        <label class="toggle" for="badModel"><input type="checkbox" id="badModel"> Ship a broken model (golden vectors will not match)</label>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <button class="btn primary" id="retrain">Run weekly retrain</button>
+          <button class="btn" id="approve" disabled>Approve rollout</button>
+        </div>
+        <div class="fleet" id="fleet"></div>
+      </div>
+    </div>
+   </details>
+  </section>
+
+</div>
+
+<script>
+(() => {
+"use strict";
+
+const HOP = 16, WIN = 64, THR = 4, HIST = 240;
+const ENV = {
+  bench: { lo: 22.5, hi: 28.5, sust: 120, tau: 120, label: "bench band 22.5–28.5 °C (stands in for 2–8 °C)" },
+  fridge: { lo: 2, hi: 8, sust: 300, tau: 240, label: "vaccine band 2–8 °C" }
+};
+const RTT0 = 18;
+const CLS_LABEL = {
+  real_change: "real change", drift: "drift", stuck: "stuck", spike_noise: "spike or noise", dropout: "dropout",
+  intrusion: "intrusion", benign: "benign", held_out: "held-out fault", unknown: "unknown"
+};
+const CLASSES = ["real_change", "drift", "stuck", "spike_noise", "dropout", "intrusion"];
+const CLS_COLOR = {
+  real_change: "#5fbf7a", drift: "#e08a4a", stuck: "#d9b24a", spike_noise: "#d0607a", dropout: "#c06ad8",
+  intrusion: "#ff4f8b", benign: "#6aa7e8", held_out: "#9a948c", unknown: "#9a948c"
+};
+const FAULT_CLS = ["drift", "stuck", "spike_noise", "dropout"];
+const T_CH = ["t1", "t2", "t3"], RH_CH = ["rh1", "rh2", "rh3"];
+const BUS_OF = { t1: "i2c0", rh1: "i2c0", t2: "dht", rh2: "dht", t3: "i2c1", rh3: "i2c1" };
+
+const CAT = {
+  drift: { cls: "drift", tax: "drift", m: "shim", tg: "chan", dur: [300, 720], d: "Offset on one sensor grows steadily over the event." },
+  stuck: { cls: "stuck", tax: "stuck", m: "shim", tg: "chan", dur: [120, 360], d: "One sensor repeats the value from the first second." },
+  spike: { cls: "spike_noise", tax: "spike", m: "shim", tg: "chan", dur: [90, 300], d: "Large random spikes on about 8% of one sensor's readings." },
+  noise: { cls: "spike_noise", tax: "noise", m: "shim", tg: "chan", dur: [120, 420], d: "One sensor's noise inflated six to nine times." },
+  dropout: { cls: "dropout", tax: "dropout", m: "shim", tg: "chan", dur: [60, 240], d: "One sensor's readings go missing (null) without a bus error." },
+  reed_stuck: { cls: "stuck", tax: "reed_stuck", m: "shim", target: "reed2", dur: [120, 360], d: "One door reed switch reads open while the door is shut. The two switches disagree." },
+  sda_low: { cls: "dropout", tax: "sda_low", m: "physical", pin: 4, target: "i2c0", dur: [60, 180], d: "Fault board pulls SDA (GPIO21) to ground through 100 Ω: everything on bus 0 goes silent." },
+  scl_low: { cls: "dropout", tax: "scl_low", m: "physical", pin: 5, target: "i2c0", dur: [60, 180], d: "Fault board pulls SCL (GPIO22) to ground through 100 Ω." },
+  bus_cap: { cls: "spike_noise", tax: "slow_edges", m: "physical", pin: 6, target: "i2c0", dur: [90, 300], d: "220 pF switched onto SDA and SCL: slow edges, retries, corrupted reads." },
+  brownout: { cls: "dropout", tax: "brownout", m: "physical", pin: 7, target: "dht22", dur: [60, 240], d: "2N2907A high-side switch cuts the DHT22's power." },
+  heater_warm: { cls: "real_change", tax: "heater_warm", m: "physical", pin: 8, target: "node", dur: [420, 780], d: "47 Ω heater on the 5 V aux line warms the air at the node, and the bottle follows. A real warm event." },
+  ice_pack: { cls: "real_change", tax: "ice_pack_cold", m: "manual", target: "node", dur: [420, 780], d: "Ice pack placed beside the node: a real cold event, logged on the keypad." },
+  door_open: { cls: "real_change", tax: "door_open", m: "manual", target: "door", dur: [25, 90], d: "Door opened: both reed switches open, air swings, the product bottle barely moves." },
+  thermostat_cold: { cls: "real_change", tax: "thermostat_cold", m: "manual", target: "fridge", dur: [1500, 2400], d: "The fridge itself runs too cold (thermostat set low): a real freeze risk." },
+  power_cut: { cls: "benign", tax: "power_cut", m: "manual", room: true, dur: [900, 1800], d: "Wall supply switched off. Nodes and Pi stay up on power banks; the router and injector are on mains. In the fridge run the compressors stop." },
+  wifi_drop: { cls: "benign", tax: "wifi_drop", m: "script", room: true, dur: [30, 90], d: "Router radio off: every ESP32 loses Wi-Fi and queues records." },
+  syn_flood: { cls: "intrusion", tax: "syn_flood", m: "laptop", dur: [60, 240], d: "hping3 -S at the node, 400 to 2000 packets/s." },
+  udp_flood: { cls: "intrusion", tax: "udp_flood", m: "laptop", dur: [60, 240], d: "hping3 --udp at the node." },
+  mqtt_flood: { cls: "intrusion", tax: "mqtt_flood", m: "laptop", room: true, dur: [60, 180], d: "PUBLISH flood at the broker: every node sees slow PUBACKs." },
+  spoof: { cls: "intrusion", tax: "spoof", m: "laptop", hub: true, dur: [60, 180], d: "The attacker publishes fake 'all normal' records on this node's topic, using a credential taken from a captured node. Only the hub can see this." },
+  replay: { cls: "intrusion", tax: "replay", m: "laptop", hub: true, dur: [60, 180], d: "The attacker re-sends this node's records captured earlier. Only the hub can see this." },
+  emi: { cls: "held_out", tax: "held-out", m: "shim", dur: [120, 240], d: "A fault type kept out of training: correlated glitches on two buses at once. The right answer is unknown." }
+};
+const TYPE_GROUPS = [
+  ["Sensor faults (firmware shim)", ["drift", "stuck", "spike", "noise", "dropout", "reed_stuck"]],
+  ["Faults from the fault board", ["sda_low", "scl_low", "bus_cap", "brownout"]],
+  ["Real temperature events", ["heater_warm", "ice_pack", "thermostat_cold", "door_open"]],
+  ["Power and network", ["power_cut", "wifi_drop"]],
+  ["Intrusions (attacker device)", ["syn_flood", "udp_flood", "mqtt_flood", "spoof", "replay"]],
+  ["Held out of training", ["emi"]]
+];
+const CHAN_TARGETS = ["t1", "t2", "t3", "rh1", "rh2", "rh3"];
+const PIN_NAMES = { 4: "SDA to GND", 5: "SCL to GND", 6: "220 pF on SDA+SCL", 7: "DHT22 power", 8: "Heater 47 Ω" };
+const MCP_MAP = {
+  1: { 4: "MCP#1 GPA0", 5: "MCP#1 GPA1", 6: "MCP#1 GPA2", 7: "MCP#1 GPA3", 8: "MCP#1 GPA4" },
+  2: { 4: "MCP#1 GPB0", 5: "MCP#1 GPB1", 6: "MCP#1 GPB2", 7: "MCP#1 GPB3", 8: "MCP#1 GPB4" },
+  3: { 4: "MCP#1 GPA5", 5: "MCP#1 GPA6", 6: "MCP#1 GPA7", 7: "MCP#1 GPB5", 8: "MCP#1 GPB6" },
+  4: { 4: "MCP#2 GPA0", 5: "MCP#2 GPA1", 6: "MCP#2 GPA2", 7: "MCP#2 GPA3", 8: "MCP#2 GPA4" },
+  5: { 4: "MCP#2 GPB0", 5: "MCP#2 GPB1", 6: "MCP#2 GPB2", 7: "MCP#2 GPB3", 8: "MCP#2 GPB4" },
+  6: { 4: "MCP#2 GPA5", 5: "MCP#2 GPA6", 6: "MCP#2 GPA7", 7: "MCP#2 GPB5", 8: "MCP#2 GPB6" }
+};
+const KEYPAD = { ice_pack: "1", door_open: "2", thermostat_cold: "3", power_cut: "4" };
+
+let rng;
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function gauss() { let u = 0, v = 0; while (u === 0) u = rng(); while (v === 0) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+const uni = (a, b) => a + (b - a) * rng();
+const pick = arr => arr[Math.floor(rng() * arr.length)];
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const r2 = (x, d) => x == null ? null : Math.round(x * 10 ** d) / 10 ** d;
+const mean = a => a.length ? a.reduce((p, c) => p + c, 0) / a.length : 0;
+const std = a => { if (a.length < 2) return 0; const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y); return b.length % 2 ? b[(b.length - 1) / 2] : (b[b.length / 2 - 1] + b[b.length / 2]) / 2; };
+const fmtT = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; };
+const fmtS = s => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60), x = s % 60; return `${m}:${String(x).padStart(2, "0")}`; };
+const kf = tau => 1 - Math.exp(-1 / tau);
+
+const CX = 320, CY = 320, RING = 210;
+const POS = {
+  router: { x: 815, y: 92 }, pi: { x: 815, y: 212 }, injector: { x: 815, y: 345 }, keypad: { x: 815, y: 462 },
+  laptop: { x: 815, y: 585 }, ref: { x: CX, y: CY }
+};
+
+let S;
+function freshState(env) {
+  rng = mulberry32(env === "fridge" ? 20261113 : 20261112);
+  const nodes = [];
+  for (let i = 0; i < 6; i++) {
+    const ang = -Math.PI / 2 + i * Math.PI / 3;
+    nodes.push({
+      i: i + 1, id: "N" + (i + 1), x: CX + RING * Math.cos(ang), y: CY + RING * Math.sin(ang),
+      boot: Math.floor(rng() * 4e9), seq: 0,
+      off: { t1: 0.35 + 0.1 * gauss(), t2: -0.2 + 0.1 * gauss(), t3: 0.05 + 0.08 * gauss(), rh1: -1.5 + 0.6 * gauss(), rh2: 1.2 + 0.8 * gauss(), rh3: 0.3 + 0.5 * gauss() },
+      phys: null, sens: null, lp: { t1: null, t2: null, rh1: null, rh2: null }, lpAge: { t1: 0, t2: 0, rh1: 0, rh2: 0 },
+      dht: { t: null, rh: null }, comp: rng() < 0.5, cyclePhase: rng(),
+      c: { i2c0_err: 0, i2c0_reset: 0, i2c1_err: 0, i2c1_reset: 0, dht_err: 0, crc_err: 0, rx_pkts: 0, tx_pkts: 0, rx_drop: 0, syn_closed: 0, rst_sent: 0, reconnects: 0, in_msgs: 0, in_bytes: 0, unknown_topic: 0 },
+      connected: true, assoc: true, backlog: [], dropped: 0, hist: [], last: null, lastDeliv: 0, silentNotice: false, blipUntil: -1,
+      exc: { out: 0, type: null, alarm: null, inside: 0 }, truth: { out: 0, type: null, cur: null }, vote: null, voteN: 3,
+      hub: { lastSeq: 0, boot: null, untrusted: 0, recent: [], alertedUntil: -1 },
+      pipe: { scores: { sensing: 0, system: 0, network: 0 }, z: {}, cusum: { t1: 0, t2: 0, t3: 0, rh1: 0, rh2: 0, rh3: 0 }, flags: [], probs: null, top: null, target: null, ran: false, recent: [], state: "NORMAL", clean: 0, note: "", lastAlertCls: null, hops: 0, f: null },
+      model: "v1", slot: "model_0", alertsAt: [], excAt: [], psiRef: [], scoreHist: []
+    });
+  }
+  return {
+    env, t: 0, acc: 0, running: true, speed: 8, auto: true, mode: env === "fridge" ? "heldout" : "main", sel: 0,
+    nodes, ref: { hist: [], air: null }, events: [], evSeq: 0, packets: [], nextDecoy: 40, nextRoomAt: 600,
+    pi: { msgs: 0, rows: 0, spoolKB: 0, untrusted: 0, rateWin: [], labels: 0 },
+    alerts: [], alertSeq: 0, excursions: [], feedback: { confirmed: 0, dismissed: 0, audit: 0 },
+    upd: { phase: "idle", step: -1, gates: [], timer: 0, rollout: [], version: "v1", nextVersion: "v2", failed: false },
+    alertsDirty: true, powerCut: false, wifiDown: false
+  };
+}
+
+function isActive(e, s) {
+  if (!e.applied || s < e.start || s >= e.end) return false;
+  if (e.m === "physical" && S.powerCut) return false;
+  return true;
+}
+function activeOn(n, s) { return S.events.filter(e => isActive(e, s) && (e.room || e.node === n.i)); }
+
+function roomAir(s) { return 25.4 + 0.5 * Math.sin(2 * Math.PI * s / 5400); }
+function roomRH(s) { return 56 - 1.2 * Math.sin(2 * Math.PI * s / 5400 + 0.6); }
+
+function stepPhysics(n, s, act) {
+  const has = t => act.find(e => e.type === t);
+  if (!n.phys) {
+    const a = S.env === "bench" ? roomAir(s) : 3.6 + 2.4 * n.cyclePhase;
+    n.phys = { air: a, prod: a, rh: S.env === "bench" ? roomRH(s) : 62, door: 0, local: 0 };
+  }
+  const P = n.phys;
+  const door = has("door_open");
+  if (S.env === "bench") {
+    let target = 0;
+    if (has("heater_warm")) target += 4.6;
+    if (has("ice_pack")) target -= 5.6;
+    P.local += (target - P.local) * kf(60);
+    P.door += ((door ? 0.5 : 0) - P.door) * kf(8);
+    P.air = roomAir(s) + P.local + P.door;
+    P.rh = clamp(roomRH(s) * (1 - 0.05 * P.local) + (door ? 1.5 : 0), 5, 98);
+  } else {
+    const cold = has("thermostat_cold");
+    const onAt = cold ? 0.8 : 6.0, offAt = cold ? -1.6 : 3.4;
+    if (S.powerCut) n.comp = false;
+    else if (P.air > onAt) n.comp = true;
+    else if (P.air < offAt) n.comp = false;
+    if (n.comp) P.air += (-3 - P.air) * kf(700);
+    else P.air += (25 - P.air) * kf(S.powerCut ? 3200 : 7000);
+    if (door) P.air += (25 - P.air) * 0.004;
+    if (has("heater_warm")) P.air += 0.004;
+    if (has("ice_pack")) P.air -= 0.004;
+    P.door += ((door ? 14 : 0) - P.door) * kf(40);
+    P.rh = clamp(62 - 1.2 * (P.air - 4.6) + P.door, 20, 98);
+  }
+  P.prod += (P.air - P.prod) * kf(ENV[S.env].tau);
+  if (!n.sens) n.sens = { a1: P.air, a2: P.air, p3: P.prod, h1: P.rh, h2: P.rh, h3: P.rh };
+  const Q = n.sens;
+  Q.a1 += (P.air - Q.a1) * kf(6); Q.a2 += (P.air - Q.a2) * kf(10); Q.p3 += (P.prod - Q.p3) * kf(6);
+  Q.h1 += (P.rh - Q.h1) * kf(7); Q.h2 += (P.rh - Q.h2) * kf(11); Q.h3 += (P.rh - Q.h3) * kf(ENV[S.env].tau);
+  return door;
+}
+
+function trackTruth(n, s) {
+  const E = ENV[S.env], p = n.phys.prod, T = n.truth;
+  const typ = p > E.hi ? "warm" : p < E.lo ? "freeze" : null;
+  if (typ && (T.type === typ || !T.type)) { T.type = typ; T.out += 1; T.inside = 0; } else if (typ) { T.type = typ; T.out = 1; T.inside = 0; } else { T.inside = (T.inside || 0) + 1; if (T.inside >= 60 || !T.cur) { T.out = 0; T.type = null; } }
+  if (T.out >= E.sust && !T.cur) {
+    T.cur = { node: n.i, type: typ, cross: s - E.sust + 1, end: null, alarm: null };
+    S.excursions.push(T.cur);
+    const early = S.alerts.find(a => a.kind === "excursion" && a.node === n.i && a.typ === typ && !a.truth && a.s >= T.cur.cross - 300);
+    if (early) { early.truth = true; T.cur.alarm = early.s; S.alertsDirty = true; }
+  }
+  if (!typ && T.cur && T.inside >= 60) { T.cur.end = s - 59; T.cur = null; }
+}
+
+function stepNode(n, s) {
+  const act = activeOn(n, s);
+  const has = t => act.find(e => e.type === t);
+  const doorOpen = stepPhysics(n, s, act);
+  trackTruth(n, s);
+  const Q = n.sens;
+  const v = {
+    t1: Q.a1 + n.off.t1 + 0.04 * gauss(), rh1: Q.h1 + n.off.rh1 + 0.3 * gauss(),
+    t1_bmp: Q.a1 + 0.9 + 0.05 * gauss(), p1: 912.4 + 0.15 * Math.sin(2 * Math.PI * s / 7200) + 0.04 * gauss(),
+    t3: Q.p3 + n.off.t3 + 0.04 * gauss(), rh3: Q.h3 + n.off.rh3 + 0.3 * gauss()
+  };
+  let reed1 = doorOpen ? 1 : 0, reed2 = doorOpen ? 1 : 0;
+  if (has("reed_stuck")) reed2 = 1;
+  const fresh = (s + n.i) % 2 === 0;
+  if (fresh) {
+    n.dht.t = Math.round((Q.a2 + n.off.t2 + 0.09 * gauss()) * 10) / 10;
+    n.dht.rh = Math.round((Q.h2 + n.off.rh2 + 0.5 * gauss()) * 10) / 10;
+  }
+  v.t2 = n.dht.t; v.rh2 = n.dht.rh;
+
+  for (const e of act) {
+    const c = CAT[e.type];
+    if (c.m !== "shim" || c.tg !== "chan") continue;
+    const ch = e.target;
+    if ((ch === "t2" || ch === "rh2") && !fresh) continue;
+    const base = v[ch];
+    if (base == null) continue;
+    const isT = ch[0] === "t";
+    const a = isT ? 0.3 : 2;
+    if (e.type === "drift") v[ch] = base + e.p.sign * 3 * a * 2.2 * (s - e.start) / (e.end - e.start);
+    if (e.type === "stuck") { if (e.hold == null) e.hold = base; v[ch] = e.hold; }
+    if (e.type === "spike") { if (rng() < 0.08) v[ch] = base + (rng() < 0.5 ? -1 : 1) * a * uni(5, 12); }
+    if (e.type === "noise") v[ch] = base + (isT ? 0.04 : 0.3) * e.p.k * gauss();
+    if (e.type === "dropout") { if (rng() < 0.75) v[ch] = null; }
+    if (ch === "t2") n.dht.t = v.t2;
+    if (ch === "rh2") n.dht.rh = v.rh2;
+  }
+
+  const c = n.c, dd = { i2c0: 0, i2c1: 0, dht: 0, crc: 0, reset: 0 };
+  const lat = { aht20: 81500 + 300 * gauss(), bmp280: 1250 + 60 * gauss(), dht22: fresh ? 4600 + 150 * gauss() : 0, aht30: 81200 + 300 * gauss() };
+  const BUS0 = ["t1", "rh1", "t1_bmp", "p1"];
+  if (has("sda_low") || has("scl_low")) { for (const f of BUS0) v[f] = null; dd.i2c0 += 2; dd.reset += 1; lat.aht20 = lat.bmp280 = 50000; }
+  if (has("bus_cap")) {
+    lat.bmp280 *= 1.8; lat.aht20 += 2500;
+    if (rng() < 0.3) dd.i2c0 += 1;
+    if (rng() < 0.25) dd.crc += 1;
+    if (rng() < 0.12 && v.t1 != null) v.t1 += (rng() < 0.5 ? -1 : 1) * uni(1.2, 2.5);
+  }
+  if (has("brownout")) {
+    if (fresh) { v.t2 = v.rh2 = null; n.dht.t = n.dht.rh = null; dd.dht += 1; lat.dht22 = 18000; }
+    else { v.t2 = n.dht.t; v.rh2 = n.dht.rh; }
+  }
+  if (has("emi")) {
+    if (rng() < 0.18) {
+      if (v.t1 != null) v.t1 += (rng() < 0.5 ? -1 : 1) * uni(1.2, 2.2);
+      if (v.t3 != null) v.t3 += (rng() < 0.5 ? -1 : 1) * uni(1.2, 2.2);
+      if (rng() < 0.5) dd.crc += 1;
+    }
+  }
+  c.i2c0_err += dd.i2c0; c.i2c1_err += dd.i2c1; c.dht_err += dd.dht; c.crc_err += dd.crc; c.i2c0_reset += dd.reset;
+
+  let cpu0 = 17 + 2.5 * gauss(), cpu1 = 11 + 1.5 * gauss();
+  if ((s + n.i * 2) % HOP === 0) cpu1 += 9;
+  let rx = Math.max(0, Math.round(4 + 1.2 * gauss())), tx = 3, drop = 0, syn = 0, ports = rx > 0 ? 1 : 0, ips = 1;
+  let rtt = RTT0 + 4 * gauss(), dt = 1000 + 2 * gauss();
+  let collateral = false;
+  for (const e of S.events) {
+    if (!isActive(e, s)) continue;
+    if ((e.type === "syn_flood" || e.type === "udp_flood") && e.node !== n.i) { rtt += 12 + 3 * gauss(); collateral = true; }
+  }
+  const fl = has("syn_flood") || has("udp_flood");
+  if (fl) {
+    const pps = fl.p.pps * (0.85 + 0.3 * rng());
+    rx += Math.round(pps); drop += Math.round(pps * 0.35); cpu0 += 38 + 6 * gauss(); rtt += 70 + 25 * rng(); dt += 6 * gauss();
+    lat.bmp280 *= 1.15;
+    ips = 1 + Math.floor(rng() * 3);
+    if (fl.type === "syn_flood") syn += Math.round(pps * 0.02);
+  }
+  if (has("mqtt_flood")) { rtt += 180 + 60 * rng(); cpu0 += 3; }
+
+  if (S.env === "fridge" && !S.wifiDown && n.blipUntil < s && rng() < 1 / 1500) n.blipUntil = s + Math.round(uni(5, 25));
+  const blip = n.blipUntil >= s;
+  const wasConn = n.connected;
+  n.assoc = !S.wifiDown && !blip;
+  n.connected = n.assoc && S.pi.broker !== false;
+  if (n.connected && !wasConn) c.reconnects += 1;
+  if (!n.assoc) { rx = 0; rtt = null; }
+  c.rx_pkts += rx; c.tx_pkts += tx; c.rx_drop += drop; c.syn_closed += syn; c.rst_sent += syn;
+
+  n.seq += 1;
+  const rec = {
+    node_id: n.i, boot_id: n.boot, seq: n.seq, t_node_ms: Math.round(1794500000000 + s * 1000), fw_ver: "v1", schema_hash: "v2-draft",
+    t1: r2(v.t1, 2), rh1: r2(v.rh1, 1), t1_bmp: r2(v.t1_bmp, 2), p1: r2(v.p1, 2),
+    t2: r2(v.t2, 1), rh2: r2(v.rh2, 1), t2_fresh: fresh && v.t2 != null ? 1 : 0,
+    t3: r2(v.t3, 2), rh3: r2(v.rh3, 1), reed1, reed2,
+    read_lat_us: [lat.aht20, lat.bmp280, lat.dht22, lat.aht30].map(x => Math.round(x)),
+    dt_ms: Math.round(dt), heap_free: Math.round(148000 - 600 * rng()), heap_min: 131072, heap_largest: 98304,
+    cpu0: Math.round(clamp(cpu0, 0, 100)), cpu1: Math.round(clamp(cpu1, 0, 100)), stack_hwm_min: 1840,
+    i2c0_err: c.i2c0_err, i2c0_reset: c.i2c0_reset, i2c1_err: c.i2c1_err, i2c1_reset: c.i2c1_reset, dht_err: c.dht_err, crc_err: c.crc_err, reset_reason: 1,
+    rx_pkts: c.rx_pkts, tx_pkts: c.tx_pkts, rx_drop: c.rx_drop, syn_closed: c.syn_closed, rst_sent: c.rst_sent,
+    dst_ports_1s: ports, src_ips_1s: ips, puback_rtt_ms: rtt == null ? null : Math.round(rtt), reconnects: c.reconnects,
+    outbox_len: n.backlog.length, in_msgs: c.in_msgs, in_bytes: c.in_bytes, unknown_topic: c.unknown_topic, rssi: n.assoc ? Math.round(-52 - n.i + 2 * gauss() - (S.env === "fridge" ? 14 : 0)) : null
+  };
+
+  const tau = ENV[S.env].tau;
+  for (const ch of ["t1", "t2", "rh1", "rh2"]) {
+    const x = rec[ch];
+    if ((ch === "t2" || ch === "rh2") && !fresh) { n.lpAge[ch] += 1; continue; }
+    if (x == null) { n.lpAge[ch] += 1; continue; }
+    const cx = x - n.off[ch];
+    n.lp[ch] = n.lp[ch] == null ? cx : n.lp[ch] + (cx - n.lp[ch]) * kf(tau) * ((ch === "t2" || ch === "rh2") ? 2 : 1);
+    n.lpAge[ch] = 0;
+  }
+  const entry = { s, rec, lp: { t1: n.lpAge.t1 < 30 ? n.lp.t1 : null, t2: n.lpAge.t2 < 30 ? n.lp.t2 : null, rh1: n.lpAge.rh1 < 30 ? n.lp.rh1 : null, rh2: n.lpAge.rh2 < 30 ? n.lp.rh2 : null }, d: { err: dd.i2c0 + dd.i2c1 + dd.dht + dd.crc, rx, syn, ports }, conn: n.connected, assoc: n.assoc, fresh, collateral, door: doorOpen, trueProd: n.phys.prod, vote: null };
+  n.hist.push(entry); if (n.hist.length > HIST) n.hist.shift();
+  n.last = rec;
+  excursionMonitor(n, s, entry);
+
+  if (n.connected) {
+    if (n.backlog.length) {
+      const k2 = n.backlog.length;
+      for (const r of n.backlog) hubIngest(n, r, s, false);
+      n.backlog = [];
+      if (S.speed <= 8) for (let j = 0; j < Math.min(6, k2); j++) spawnPath([n, POS.router, POS.pi], "record", 650 + j * 90);
+    }
+    hubIngest(n, rec, s, false);
+    n.lastDeliv = s;
+    if (S.speed <= 4 || rng() < 4 / S.speed) spawnPath([n, POS.router, POS.pi], "record", 900);
+  } else {
+    n.backlog.push(rec);
+    if (n.backlog.length > 600) { n.backlog.shift(); n.dropped += 1; }
+  }
+}
+
+function distrusted(n) {
+  const p = n.pipe, out = new Set();
+  if (p.state === "NORMAL" || !p.top || !FAULT_CLS.includes(p.top)) return out;
+  const t = p.target || "";
+  if (t === "i2c0") { out.add("t1"); }
+  else if (t === "i2c1") out.add("t3");
+  else if (t === "dht22") out.add("t2");
+  else for (const ch of ["t1", "t2", "t3"]) if (t === ch) out.add(ch);
+  return out;
+}
+
+function excursionMonitor(n, s, e) {
+  const E = ENV[S.env], dis = distrusted(n), cand = [];
+  if (!dis.has("t1") && e.lp.t1 != null) cand.push(e.lp.t1);
+  if (!dis.has("t2") && e.lp.t2 != null) cand.push(e.lp.t2);
+  if (!dis.has("t3") && e.rec.t3 != null) cand.push(e.rec.t3 - n.off.t3);
+  n.voteN = cand.length;
+  const vote = cand.length ? median(cand) : null;
+  e.vote = vote; n.vote = vote;
+  const X = n.exc;
+  const typ = vote == null ? null : vote > E.hi ? "warm" : vote < E.lo ? "freeze" : null;
+  if (typ) { if (X.type === typ) X.out += 1; else { X.type = typ; X.out = 1; } X.inside = 0; }
+  else { X.inside += 1; if (X.inside >= 60) { X.out = 0; X.type = null; X.alarm = null; } }
+  if (typ && X.out >= E.sust && !X.alarm) {
+    X.alarm = typ;
+    raiseExcursion(n, s, typ, vote);
+  }
+}
+
+function raiseExcursion(n, s, typ, vote) {
+  const a = { id: ++S.alertSeq, kind: "excursion", node: n.i, s, typ, vote, status: "new", queued: !n.connected };
+  n.excAt.push({ s, typ });
+  const tr = S.excursions.filter(x => x.node === n.i && x.type === typ && (x.end == null || x.end >= s - 180) && x.cross <= s + 60);
+  if (tr.length) { const x = tr[tr.length - 1]; if (!x.alarm) x.alarm = s; a.truth = true; }
+  else a.truth = false;
+  S.alerts.unshift(a);
+  if (n.connected) spawnPath([n, POS.router, POS.pi], "excursion", 900);
+  S.alertsDirty = true;
+}
+
+function hubIngest(n, rec, s, forged) {
+  const H = n.hub;
+  let bad = false;
+  if (H.boot == null) H.boot = rec.boot_id;
+  if (rec.boot_id !== H.boot && rec.seq > 3) bad = true;
+  if (rec.seq <= H.lastSeq && rec.boot_id === H.boot) bad = true;
+  if (!bad) { H.lastSeq = Math.max(H.lastSeq, rec.seq); S.pi.rows += 1; S.pi.spoolKB += 0.55; }
+  else { H.untrusted += 1; S.pi.untrusted += 1; H.recent.push(s); }
+  S.pi.msgs += 1;
+  H.recent = H.recent.filter(x => x > s - 20);
+  if (bad && s <= H.alertedUntil) H.alertedUntil = s + 60;
+  if (H.recent.length >= 3 && s > H.alertedUntil) {
+    H.alertedUntil = s + 60;
+    const kind = forged === "replay" ? "records (replayed)" : forged === "spoof" ? "records (spoofed)" : "records";
+    const a = { id: ++S.alertSeq, kind: "hub", node: n.i, s, cls: "intrusion", target: kind, conf: 0.99, status: "new" };
+    S.alerts.unshift(a); matchAlert(a, n); S.alertsDirty = true;
+  }
+}
+
+function hubAttacks(s) {
+  for (const e of S.events) {
+    if (!isActive(e, s) || !CAT[e.type].hub) continue;
+    const n = S.nodes[e.node - 1];
+    if (!e.p.capture) e.p.capture = n.hist.slice(-120, -60).map(h => h.rec);
+    if (S.wifiDown) continue;
+    let fake;
+    if (e.type === "spoof") {
+      if (e.p.seq == null) { e.p.seq = Math.floor(uni(10, 400)); e.p.boot = Math.floor(rng() * 4e9); }
+      e.p.seq += 1;
+      fake = Object.assign({}, n.last, { boot_id: e.p.boot, seq: e.p.seq, t3: r2(ENV[S.env].lo + 2.5 + 0.05 * gauss(), 2), t1: r2(ENV[S.env].lo + 2.7, 2) });
+    } else {
+      const cap = e.p.capture; if (!cap.length) continue;
+      e.p.k = ((e.p.k || 0) + 1) % cap.length;
+      fake = cap[e.p.k];
+    }
+    hubIngest(n, fake, s, e.type);
+    if (S.speed <= 8 || rng() < 0.3) spawnPath([POS.laptop, POS.router, POS.pi], "attack", 800);
+  }
+}
+
+function stepRef(s) {
+  if (S.env === "bench") {
+    const T = roomAir(s);
+    if (S.ref.air == null) S.ref.air = T;
+    S.ref.air += (T - S.ref.air) * kf(6);
+    S.ref.hist.push({ s, t: S.ref.air + 0.03 * gauss() });
+  } else S.ref.hist.push({ s, t: null });
+  if (S.ref.hist.length > HIST) S.ref.hist.shift();
+  if (!S.wifiDown) S.pi.msgs += 1;
+}
+
+function hopFeatures(n) {
+  const H = n.hist.slice(-HOP), W = n.hist.slice(-WIN);
+  const f = { z: {}, flags: [], nulls: {} };
+  const spikeSet = new Set();
+  const groups = [[T_CH, 0.12, 0.9, 0.04, 0.09], [RH_CH, 1.0, 7, 0.3, 0.5]];
+  for (const [g, sig, spk, nA, nD] of groups) {
+    const res = {};
+    for (const ch of g) res[ch] = [];
+    for (const e of H) {
+      const val = {};
+      const isT = g === T_CH;
+      val[g[0]] = isT ? e.lp.t1 : e.lp.rh1;
+      val[g[1]] = isT ? e.lp.t2 : e.lp.rh2;
+      val[g[2]] = e.rec[g[2]] == null ? null : e.rec[g[2]] - n.off[g[2]];
+      for (const ch of g) {
+        if (val[ch] == null) continue;
+        const others = g.filter(o => o !== ch).map(o => val[o]).filter(x => x != null);
+        if (!others.length) continue;
+        res[ch].push(val[ch] - mean(others));
+      }
+    }
+    for (const ch of g) {
+      f.nulls[ch] = H.filter(e => e.rec[ch] == null).length / Math.max(1, H.length);
+      f.z[ch] = res[ch].length >= 3 ? median(res[ch]) / sig : 0;
+      const dht = ch === "t2" || ch === "rh2";
+      const seq = W.filter(e => (!dht || e.fresh)).map(e => e.rec[ch]).filter(x => x != null);
+      let spikes = 0;
+      for (let k = 3; k < seq.length - 3; k++) { const m = median(seq.slice(k - 3, k).concat(seq.slice(k + 1, k + 4))); if (Math.abs(seq[k] - m) > spk) spikes++; }
+      const hs = H.filter(e => (!dht || e.fresh)).map(e => e.rec[ch]).filter(x => x != null);
+      const sd = [];
+      for (let k = 1; k < hs.length - 1; k++) sd.push(hs[k] - (hs[k - 1] + hs[k + 1]) / 2);
+      const nr = sd.length >= 4 ? std(sd) / (1.22 * (dht ? nD : nA) + (dht ? 0.03 : 0.004)) : 0;
+      if (spikes >= 2) { f.flags.push(`spikes ${ch}`); spikeSet.add(ch); }
+      else if (nr > 3) f.flags.push(`noisy ${ch}`);
+    }
+  }
+  for (const ch of ["t1", "t3", "rh1", "rh3"]) {
+    const vals = W.slice(-24).map(e => e.rec[ch]).filter(x => x != null);
+    if (vals.length >= 20 && new Set(vals).size === 1) { f.flags.push(`flatline ${ch}`); f.stuck = ch; }
+  }
+  for (const ch of ["t2", "rh2"]) {
+    const fv = W.filter(e => e.fresh && e.rec[ch] != null).slice(-12).map(e => e.rec[ch]);
+    if (fv.length >= 12 && new Set(fv).size === 1) { f.flags.push(`flatline ${ch}`); f.stuck = ch; }
+  }
+  f.reedDis = H.filter(e => e.rec.reed1 !== e.rec.reed2).length / Math.max(1, H.length);
+  f.doorOpen = H.filter(e => e.rec.reed1 && e.rec.reed2).length / Math.max(1, H.length);
+  if (f.reedDis > 0.4) f.flags.push("reeds disagree");
+
+  const d = (k) => H.length > 1 ? H[H.length - 1].rec[k] - H[0].rec[k] : 0;
+  const i0 = d("i2c0_err"), i1 = d("i2c1_err"), dE = d("dht_err"), cE = d("crc_err");
+  f.errSplit = { i2c0: i0, i2c1: i1, dht: dE, crc: cE };
+  f.errPS = mean(H.map(e => e.d.err));
+  f.crcPS = cE / Math.max(1, H.length - 1);
+  f.bus0Null = i0 > 0 ? H.filter(e => e.rec.t1 == null && e.rec.p1 == null).length / Math.max(1, H.length) : 0;
+  f.bus1Null = i1 > 0 ? H.filter(e => e.rec.t3 == null).length / Math.max(1, H.length) : 0;
+  const fr = H.filter(e => e.fresh);
+  f.dhtNull = dE > 0 && fr.length ? fr.filter(e => e.rec.t2 == null).length / fr.length : 0;
+  const single = ["t1", "rh1", "t3", "rh3", "t2", "rh2"].filter(ch => (f.nulls[ch] || 0) > 0.4);
+  f.dropoutSingle = f.bus0Null < 0.3 && f.bus1Null < 0.3 && f.dhtNull < 0.3 && single.length === 1 ? single[0] : null;
+  if (f.dropoutSingle) f.flags.push(`missing ${f.dropoutSingle}`);
+  const latS = H.map(e => e.rec.read_lat_us[1]).filter(x => x < 40000);
+  f.latZ = latS.length ? (mean(latS) - 1250) / 120 : 0;
+  if (H.some(e => e.rec.read_lat_us[1] >= 40000)) f.latZ = Math.max(f.latZ, 9);
+  f.cpuZ = (mean(H.map(e => e.rec.cpu0)) - 17) / 3;
+  f.rxPS = mean(H.map(e => e.d.rx));
+  f.rxScore = Math.max(0, Math.log2(Math.max(1, f.rxPS) / 5) * 2);
+  const rt = H.map(e => e.rec.puback_rtt_ms).filter(x => x != null);
+  f.rttZ = rt.length ? (mean(rt) - RTT0) / 4 : 0;
+  f.discAssoc = H.filter(e => !e.conn && e.assoc).length / Math.max(1, H.length);
+  f.collateral = H.some(e => e.collateral);
+  const air = H.map(e => { const a = [e.rec.t1, e.rec.t2].filter(x => x != null); return a.length ? mean(a) : null; }).filter(x => x != null);
+  const prod = H.map(e => e.rec.t3).filter(x => x != null);
+  const cm = [];
+  if (air.length > 6) cm.push(Math.abs(mean(air.slice(-4)) - mean(air.slice(0, 4))) / 0.3);
+  if (prod.length > 6) cm.push(Math.abs(mean(prod.slice(-4)) - mean(prod.slice(0, 4))) / 0.15);
+  f.commonZ = (cm.length ? Math.max(...cm) : 0) + f.doorOpen * 6;
+  f.spikeBuses = new Set([...spikeSet].map(ch => BUS_OF[ch])).size;
+  f.spikeSet = [...spikeSet];
+  return f;
+}
+
+function runHop(n, s) {
+  if (n.hist.length < HOP) return;
+  const f = hopFeatures(n), p = n.pipe;
+  p.hops += 1;
+  const chs = ["t1", "t2", "t3", "rh1", "rh2", "rh3"];
+  for (const ch of chs) { const az = Math.abs(f.z[ch] || 0); p.cusum[ch] = Math.min(20, Math.max(0, p.cusum[ch] * (az < 1 ? 0.5 : 0.85) + az - 1.2)); }
+  const maxRes = Math.max(...chs.map(ch => Math.abs(f.z[ch] || 0)));
+  const cus = Math.max(...chs.map(ch => p.cusum[ch]));
+  f.cusTop = chs.reduce((a, b) => p.cusum[a] >= p.cusum[b] ? a : b);
+  f.maxRes = maxRes;
+  const noisy = f.flags.some(x => x.startsWith("noisy")), spiky = f.flags.some(x => x.startsWith("spikes"));
+  const sensing = Math.max(maxRes, cus * 0.55, noisy ? 6 : 0, spiky ? 6 : 0, f.stuck ? 7 : 0, f.dropoutSingle ? 6 : 0, f.reedDis * 10);
+  const system = Math.max(Math.min(12, f.errPS * 2.5), f.bus0Null * 10, f.bus1Null * 10, f.dhtNull * 9, Math.min(12, f.latZ), f.cpuZ * 0.55);
+  const network = Math.max(f.rxScore, Math.min(12, f.rttZ * 0.8), f.discAssoc * 12);
+  p.scores = { sensing: Math.min(14, sensing), system: Math.min(14, system), network: Math.min(14, network) };
+  p.z = f.z; p.flags = f.flags; p.f = f;
+  n.scoreHist.push(Math.min(14, sensing)); if (n.scoreHist.length > 40) n.scoreHist.shift();
+  if (n.psiRef.length < 20) n.psiRef.push(Math.min(14, sensing));
+
+  const over = Math.max(p.scores.sensing, p.scores.system, p.scores.network) > THR;
+  p.ran = over;
+  p.note = "";
+  if (f.doorOpen > 0.3 && !over) p.note = "Door open on both reed switches: air swing tagged as a door event, no alarm.";
+  else if (!over && f.commonZ > 2.5) p.note = "Every sensor moved together and the vote holds: a real temperature change, so no fault alert. The excursion monitor decides on warm or freeze.";
+
+  if (over) {
+    const nulls = Math.max(f.bus0Null, f.bus1Null, f.dhtNull);
+    const single = f.dropoutSingle ? 1 : 0, stuckF = f.stuck ? 1 : 0, ns = (noisy || spiky) ? 1 : 0;
+    const multi = f.spikeBuses >= 2 ? 1 : 0;
+    const err = Math.min(f.errPS * 2, 7), rx = Math.min(f.rxScore, 12);
+    const L = {
+      drift: 0.9 * Math.min(maxRes, 12) + 0.5 * Math.min(cus, 10) - 7 * stuckF - 6 * ns - 8 * nulls - 7 * single - 1.4 * Math.min(err, 5) - 0.5 * rx - 12 * multi - 8 * f.reedDis,
+      stuck: 9 * stuckF + 9 * f.reedDis + 0.2 * Math.min(maxRes, 12) - 6 * nulls - 12 * multi,
+      spike_noise: 7 * ns + 0.5 * Math.min(Math.max(0, f.latZ), 10) * (f.errPS > 0.05 ? 1 : 0) + 3 * Math.min(1, f.crcPS * 2) + (nulls < 0.3 ? Math.min(err, 4) : 0) - 8 * nulls - 12 * multi - 0.5 * rx - 6 * stuckF,
+      dropout: 10 * nulls + 7 * single + (nulls > 0.3 ? 0.8 * err : 0) - 0.6 * rx,
+      intrusion: 0.9 * rx + 0.3 * Math.min(Math.max(0, f.cpuZ), 14) + (f.rxScore < 2 ? 0.7 * Math.min(Math.max(0, f.rttZ), 14) : 0) + 10 * f.discAssoc - 1.4 * err - 7 * f.bus0Null,
+      real_change: 1.1 * f.commonZ - 0.9 * maxRes - 1.5 * Math.min(f.errPS, 5)
+    };
+    const mx = Math.max(...Object.values(L));
+    const ex = {}; let sum = 0;
+    for (const k of CLASSES) { ex[k] = Math.exp((L[k] - mx) / 1.3); sum += ex[k]; }
+    const probs = {}; for (const k of CLASSES) probs[k] = ex[k] / sum;
+    const top = CLASSES.reduce((a, b) => probs[a] >= probs[b] ? a : b);
+    const unknown = probs[top] < 0.55 || mx < 3.5;
+    p.probs = probs; p.energy = -(mx + 1.3 * Math.log(sum)); p.topRaw = top;
+    p.top = unknown ? "unknown" : top;
+    p.target = p.top === "unknown" ? "unclear" : targetFor(p.top, f);
+  } else { p.probs = null; p.top = null; p.target = null; }
+
+  p.recent.push(over); if (p.recent.length > 3) p.recent.shift();
+  const k = p.recent.filter(Boolean).length;
+  const quiet = over && p.top === "real_change";
+  if (p.state === "NORMAL") { if (over && !quiet) p.state = "SUSPECT"; }
+  else if (p.state === "SUSPECT") {
+    if (k >= 2 && over && !quiet) { p.state = "DEGRADED"; raiseAlert(n, s); }
+    else if (!over) p.state = "NORMAL";
+  } else if (p.state === "DEGRADED") {
+    if (!over) { p.state = "RECOVERING"; p.clean = 1; }
+  } else if (p.state === "RECOVERING") {
+    if (over && !quiet) p.state = "DEGRADED";
+    else { p.clean += 1; if (p.clean >= 2) { p.state = "NORMAL"; p.lastAlertCls = null; } }
+  }
+}
+
+function targetFor(cls, f) {
+  const cand = ["t1", "t2", "t3", "rh1", "rh2", "rh3"];
+  let best = cand[0];
+  for (const c of cand) if (Math.abs(f.z[c] || 0) > Math.abs(f.z[best] || 0)) best = c;
+  if (cls === "drift") return f.maxRes < THR && f.cusTop ? f.cusTop : best;
+  if (cls === "stuck") { if (f.reedDis > 0.4) return "reed1 or reed2"; return f.stuck || best; }
+  if (cls === "spike_noise") {
+    if (f.errSplit.i2c0 > 0 && f.latZ > 3) return "i2c0 (slow edges)";
+    const fl = f.flags.find(x => x.startsWith("spikes") || x.startsWith("noisy"));
+    return fl ? fl.split(" ")[1] : best;
+  }
+  if (cls === "dropout") {
+    if (f.dropoutSingle) return f.dropoutSingle;
+    if (f.bus0Null > 0.3) return "i2c0";
+    if (f.bus1Null > 0.3) return "i2c1";
+    if (f.dhtNull > 0.3) return "dht22";
+    return best;
+  }
+  if (cls === "intrusion") return "network";
+  if (cls === "real_change") return "room";
+  return "unknown";
+}
+
+function raiseAlert(n, s) {
+  const p = n.pipe;
+  const a = { id: ++S.alertSeq, kind: "cause", node: n.i, s, cls: p.top, target: p.target, conf: p.probs ? (p.top === "unknown" ? Math.max(...Object.values(p.probs)) : p.probs[p.top]) : 0, status: "new", queued: !n.connected };
+  p.lastAlertCls = p.top;
+  n.alertsAt.push(s);
+  S.alerts.unshift(a);
+  matchAlert(a, n);
+  if (n.connected) spawnPath([n, POS.router, POS.pi], "alert", 900);
+  S.alertsDirty = true;
+}
+
+function matchAlert(a, n) {
+  const grace = WIN + HOP * 2;
+  const cands = S.events.filter(e => e.applied && (e.room || e.node === n.i) && a.s >= e.start && a.s <= e.end + grace && (CAT[e.type].hub ? a.kind === "hub" : a.kind !== "hub"));
+  const scored = cands.filter(e => !["real_change", "benign"].includes(CAT[e.type].cls));
+  if (scored.length) {
+    scored.sort((x, y) => y.start - x.start);
+    const e = scored[0];
+    a.match = e.id;
+    const exp = CAT[e.type].cls === "held_out" ? "unknown" : CAT[e.type].cls;
+    if (!e.res) e.res = { nodes: {} };
+    if (!e.res.nodes[n.i]) {
+      e.res.nodes[n.i] = { s: a.s, cls: a.cls, ok: a.cls === exp };
+      if (e.res.first == null) { e.res.first = a.s - e.start; e.res.ok = a.cls === exp; e.res.cls = a.cls; }
+    }
+  } else {
+    a.fa = true;
+    const quietEv = cands.find(e => ["real_change", "benign"].includes(CAT[e.type].cls));
+    if (quietEv) { quietEv.res = quietEv.res || { nodes: {} }; quietEv.res.fa = (quietEv.res.fa || 0) + 1; a.during = quietEv.id; }
+    else a.collateral = n.pipe.f && n.pipe.f.collateral;
+  }
+}
+
+function scheduleEvent(type, node, target, opts = {}) {
+  const c = CAT[type], s = S.t;
+  const dur = opts.dur || Math.round(uni(c.dur[0], c.dur[1]));
+  const lead = c.m === "shim" ? Math.round(uni(30, 75)) : c.m === "physical" ? 3 : c.m === "laptop" ? 2 : 1;
+  const e = {
+    id: `s001-e${String(++S.evSeq).padStart(4, "0")}`, type, cls: c.cls, room: !!c.room, node: c.room ? 0 : node,
+    target: c.room ? "all" : (target || c.target || (c.hub ? "records" : "-")),
+    m: c.m, issued: s, start: s + lead, end: s + lead + dur, applied: false, p: {}, res: null
+  };
+  if (type === "drift") e.p = { sign: rng() < 0.5 ? -1 : 1 };
+  if (type === "noise") e.p = { k: uni(6, 9) };
+  if (type === "syn_flood" || type === "udp_flood") e.p = { pps: uni(400, 2000) };
+  S.events.push(e);
+  S.pi.labels += 1;
+  if (c.m === "shim") { const n = S.nodes[e.node - 1]; if (n) spawnPath([POS.pi, POS.router, n], "inject", 1000); }
+  if (c.m === "physical") spawnPath([POS.pi, POS.router, POS.injector], "inject", 900);
+  return e;
+}
+
+function lifecycle(s) {
+  for (const e of S.events) {
+    if (!e.applied && s >= e.start) { e.applied = true; if (e.m === "manual") spawnPath([POS.keypad, POS.pi], "inject", 500); }
+    if (e.applied && !e.closed && s >= e.end) { e.closed = true; if (e.m === "manual") spawnPath([POS.keypad, POS.pi], "inject", 500); }
+  }
+  S.powerCut = S.events.some(e => e.type === "power_cut" && e.applied && s >= e.start && s < e.end);
+  S.wifiDown = S.powerCut || S.events.some(e => e.type === "wifi_drop" && e.applied && s >= e.start && s < e.end);
+  S.pi.broker = true;
+  if (S.events.length > 60) S.events = S.events.filter((e, i) => e.end > s - 2400 || i >= S.events.length - 40);
+}
+
+function nodeBusy(i, s) { if (S.nodes[i - 1].pipe.state !== "NORMAL") return true; return S.events.some(e => (e.node === i || e.room) && s < e.end + WIN * 2 && s >= e.issued - 5); }
+
+function autoScheduler(s) {
+  if (!S.auto || S.upd.phase === "canary") return;
+  if (rng() > 1 / 22) return;
+  const roomBusy = S.events.some(e => e.room && s < e.end + WIN * 2);
+  if (s >= S.nextRoomAt) {
+    if (roomBusy || S.nodes.some(n => nodeBusy(n.i, s))) return;
+    const opts = S.mode === "heldout" ? ["power_cut", "power_cut", "wifi_drop"] : S.mode === "physical" ? ["wifi_drop"] : ["power_cut", "wifi_drop", "mqtt_flood"];
+    scheduleEvent(pick(opts), 0);
+    S.nextRoomAt = s + Math.round(uni(S.mode === "heldout" ? 3600 : 1200, S.mode === "heldout" ? 6000 : 2000));
+    return;
+  }
+  if (roomBusy) return;
+  let type;
+  if (S.mode === "physical") type = pick(["sda_low", "scl_low", "bus_cap", "brownout", "heater_warm", "ice_pack", "door_open"]);
+  else if (S.mode === "heldout") type = pick(["door_open", "door_open", "door_open", "door_open", "thermostat_cold"]);
+  else {
+    const r = rng();
+    if (r < 0.42) type = pick(["drift", "stuck", "spike", "noise", "dropout", "reed_stuck"]);
+    else if (r < 0.62) type = pick(["syn_flood", "udp_flood", "spoof", "replay"]);
+    else type = pick(["heater_warm", "ice_pack", "door_open", "door_open"]);
+  }
+  const c = CAT[type];
+  if (c.m === "laptop" && S.events.some(e => e.m === "laptop" && s < e.end + HOP)) return;
+  const free = S.nodes.filter(n => !nodeBusy(n.i, s));
+  if (!free.length) return;
+  const n = pick(free);
+  scheduleEvent(type, n.i, c.tg === "chan" ? pick(CHAN_TARGETS) : null);
+}
+
+function stepSecond() {
+  const s = S.t;
+  lifecycle(s);
+  for (const n of S.nodes) stepNode(n, s);
+  hubAttacks(s);
+  stepRef(s);
+  for (const n of S.nodes) {
+    if ((s + n.i * 2) % HOP === 0) runHop(n, s);
+    if (n.connected) for (const a of S.alerts) if (a.node === n.i && a.queued) { a.queued = false; S.alertsDirty = true; spawnPath([n, POS.router, POS.pi], a.kind === "excursion" ? "excursion" : "alert", 900); }
+    const silent = s - n.lastDeliv;
+    if (silent > 30 && !n.silentNotice) { n.silentNotice = true; S.alerts.unshift({ id: ++S.alertSeq, kind: "notice", node: n.i, s, status: "info", text: "silent for 30 s (hub heartbeat)" }); S.alertsDirty = true; }
+    if (silent <= 1 && n.silentNotice) n.silentNotice = false;
+  }
+  if (s >= S.nextDecoy) { S.nextDecoy = s + Math.round(uni(25, 60)); spawnPath([POS.pi, POS.router, pick(S.nodes)], "decoy", 1000); }
+  for (const e of S.events) {
+    if (!isActive(e, s) || e.m !== "laptop" || CAT[e.type].hub) continue;
+    const route = e.room ? [POS.laptop, POS.router, POS.pi] : [POS.laptop, POS.router, S.nodes[e.node - 1]];
+    for (let j = 0; j < (S.speed <= 8 ? 2 : 1); j++) spawnPath(route, "attack", 700 + j * 120);
+  }
+  S.pi.rateWin.push(S.pi.msgs); if (S.pi.rateWin.length > 11) S.pi.rateWin.shift();
+  if (rng() < 0.02) S.feedback.audit += 1;
+  autoScheduler(s);
+  if (S.upd.phase !== "idle") updStep(s);
+  S.t += 1;
+}
+
+const PK_COLOR = { record: "var(--record)", inject: "var(--inject)", decoy: "var(--inject)", alert: "var(--alert)", excursion: "var(--warm)", attack: "var(--attack)", ota: "var(--ota)" };
+function spawnPath(pts, kind, dur) {
+  if (S.packets.length > 160 && kind === "record") return;
+  const P = pts.map(p => [p.x, p.y]);
+  const seg = []; let L = 0;
+  for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); seg.push(l); L += l; }
+  S.packets.push({ P, seg, L, kind, t0: performance.now(), dur: dur * (8 / Math.max(4, Math.min(S.speed, 16))) * 0.9 });
+}
+function pktPos(pk, u) {
+  let d = u * pk.L;
+  for (let i = 0; i < pk.seg.length; i++) {
+    if (d <= pk.seg[i] || i === pk.seg.length - 1) { const f = pk.seg[i] ? Math.min(1, d / pk.seg[i]) : 0; return [pk.P[i][0] + (pk.P[i + 1][0] - pk.P[i][0]) * f, pk.P[i][1] + (pk.P[i + 1][1] - pk.P[i][1]) * f]; }
+    d -= pk.seg[i];
+  }
+  return pk.P[pk.P.length - 1];
+}
+
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("testbed");
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function txt(x, y, s, attrs, parent) { const t = el("text", Object.assign({ x, y }, attrs), parent); t.textContent = s; return t; }
+let G = {};
+function buildSVG() {
+  svg.innerHTML = "";
+  G = { nodes: [], cables: [], wifi: [] };
+  const defs = el("defs", {}, svg);
+  const glow = el("filter", { id: "glow", x: "-50%", y: "-50%", width: "200%", height: "200%" }, defs);
+  el("feGaussianBlur", { stdDeviation: "3", result: "b" }, glow);
+  const mg = el("feMerge", {}, glow); el("feMergeNode", { in: "b" }, mg); el("feMergeNode", { in: "SourceGraphic" }, mg);
+  const halo = el("filter", { id: "halo", x: "-40%", y: "-40%", width: "180%", height: "180%" }, defs);
+  el("feGaussianBlur", { stdDeviation: "7" }, halo);
+  const fridge = S.env === "fridge";
+  el("rect", { x: 20, y: 20, width: 600, height: 600, rx: 8, fill: "var(--well)", stroke: "var(--line-2)" }, svg);
+  txt(32, 610, fridge ? "Held-out run: each node inside its own refrigerator" : "1 m × 1 m base board", { fill: "var(--faint)", "font-size": 13 }, svg);
+  el("circle", { cx: CX, cy: CY, r: RING, fill: "none", stroke: "var(--line)", "stroke-dasharray": "4 6" }, svg);
+  el("rect", { x: 655, y: 36, width: 325, height: 482, rx: 8, fill: "none", stroke: "var(--line-2)", "stroke-dasharray": "6 6" }, svg);
+  txt(667, 56, "Side table", { fill: "var(--faint)", "font-size": 13 }, svg);
+  G.wifiG = el("g", {}, svg);
+  for (const t of [...S.nodes.map(n => ({ x: n.x, y: n.y })), POS.ref, POS.injector, POS.laptop]) G.wifi.push(el("line", { x1: POS.router.x, y1: POS.router.y, x2: t.x, y2: t.y, stroke: "#3c4a3a", "stroke-dasharray": "3 6", "stroke-width": 1.2 }, G.wifiG));
+  el("line", { x1: POS.router.x, y1: POS.router.y + 29, x2: POS.pi.x, y2: POS.pi.y - 38, stroke: "var(--faint)", "stroke-width": 2 }, svg);
+  txt(POS.router.x + 8, (POS.router.y + POS.pi.y) / 2 + 2, "Ethernet", { fill: "var(--faint)", "font-size": 13 }, svg);
+  el("line", { x1: POS.keypad.x, y1: POS.keypad.y - 28, x2: POS.pi.x + 60, y2: POS.pi.y + 38, stroke: "var(--faint)", "stroke-width": 1.5 }, svg);
+  const cg = el("g", {}, svg);
+  if (!fridge) for (const n of S.nodes) G.cables.push(el("path", { d: `M${POS.injector.x - 95} ${POS.injector.y} C 600 ${POS.injector.y}, ${n.x + 60} ${n.y + 60}, ${n.x} ${n.y + 50}`, stroke: "var(--cable)", "stroke-width": 2, fill: "none", opacity: 0.45, "stroke-linecap": "round" }, cg));
+  G.pk = el("g", {}, svg);
+  const hub = (p, w, h, title, sub) => {
+    const g = el("g", {}, svg);
+    const r = el("rect", { x: p.x - w / 2, y: p.y - h / 2, width: w, height: h, rx: 8, fill: "var(--panel-2)", stroke: "var(--line-2)", "stroke-width": 1.5 }, g);
+    txt(p.x - w / 2 + 12, p.y - h / 2 + 22, title, { fill: "var(--fg)", "font-size": 16, "font-weight": 600 }, g);
+    const st = txt(p.x - w / 2 + 12, p.y - h / 2 + 41, sub, { fill: "var(--muted)", "font-size": 13 }, g);
+    return { g, r, st };
+  };
+  G.router = hub(POS.router, 190, 58, "Wi-Fi router", "2.4 GHz, on mains");
+  G.pi = hub(POS.pi, 190, 76, "Raspberry Pi 5", "broker, logger, dashboard");
+  G.injector = hub(POS.injector, 190, 58, "Injector ESP32", fridge ? "idle in the fridge run" : "2 × MCP23017");
+  G.keypad = hub(POS.keypad, 190, 56, "4×4 keypad", "event labels → Pi GPIO");
+  G.laptop = hub(POS.laptop, 190, 56, "Attacker device", "Linux laptop on Wi-Fi");
+  G.pi.sub2 = txt(POS.pi.x - 83, POS.pi.y + 29, "", { fill: "var(--faint)", "font-size": 13, class: "mono" }, G.pi.g);
+  G.power = txt(32, 46, "", { fill: "var(--muted)", "font-size": 15, "font-weight": 600 }, svg);
+  const rg = el("g", {}, svg);
+  el("rect", { x: CX - 44, y: CY - 32, width: 88, height: 64, rx: 8, fill: "var(--panel-2)", stroke: "#7a4a5a", "stroke-width": 1.5 }, rg);
+  txt(CX - 34, CY - 9, "REF", { fill: "var(--fg)", "font-size": 16, "font-weight": 600 }, rg);
+  el("rect", { x: CX - 34, y: CY + 4, width: 14, height: 14, rx: 3, fill: "var(--th3)" }, rg);
+  G.refT = txt(CX - 14, CY + 16, "", { fill: "var(--muted)", "font-size": 13, class: "mono" }, rg);
+  S.nodes.forEach((n, idx) => {
+    if (fridge) { el("rect", { x: n.x - 78, y: n.y - 62, width: 156, height: 146, rx: 12, fill: "none", stroke: "#2f4250", "stroke-dasharray": "5 4" }, svg); }
+    const g = el("g", { class: "nodeg", tabindex: 0, role: "button", "aria-label": `Open node ${n.id}` }, svg);
+    const halo = el("rect", { x: n.x - 68, y: n.y - 50, width: 136, height: 100, rx: 10, fill: "none", stroke: "none", "stroke-width": 10, filter: "url(#halo)", opacity: 0 }, g);
+    const frame = el("rect", { class: "frame", x: n.x - 68, y: n.y - 50, width: 136, height: 100, rx: 10, fill: "var(--panel-2)", stroke: "var(--line-2)", "stroke-width": 1.5 }, g);
+    txt(n.x - 56, n.y - 24, n.id, { fill: "var(--fg)", "font-size": 19, "font-weight": 600 }, g);
+    const ver = txt(n.x + 56, n.y - 24, "v1", { fill: "var(--faint)", "font-size": 13, "text-anchor": "end", class: "mono" }, g);
+    const sq = {};
+    [["t1", "var(--th1)"], ["t2", "var(--th2)"], ["t3", "var(--th3)"], ["reed1", "var(--reed1)"], ["reed2", "var(--reed2)"]].forEach(([k, col], j) => {
+      sq[k] = el("rect", { x: n.x - 56 + j * 23, y: n.y - 11, width: 17, height: 17, rx: k.startsWith("reed") ? 8.5 : 3, fill: col }, g);
+    });
+    const st = txt(n.x - 56, n.y + 35, "NORMAL", { fill: "var(--ok)", "font-size": 13, class: "mono" }, g);
+    const tv = txt(n.x + 56, n.y + 35, "", { fill: "var(--fg)", "font-size": 15, "font-weight": 600, "text-anchor": "end", class: "mono" }, g);
+    const flag = txt(n.x, n.y + 70, "", { fill: "var(--warn)", "font-size": 13, "font-weight": 600, "text-anchor": "middle" }, g);
+    g.addEventListener("click", () => selectNode(idx, true));
+    g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectNode(idx, true); } });
+    G.nodes.push({ g, halo, frame, sq, st, flag, ver, tv });
+  });
+  G.pool = [];
+}
+
+const STATE_COLOR = { NORMAL: "var(--ok)", SUSPECT: "var(--warn)", DEGRADED: "var(--crit)", RECOVERING: "var(--recover)" };
+function renderSVG(now) {
+  const s = S.t;
+  G.router.st.textContent = S.powerCut ? "mains off, radio dead" : S.wifiDown ? "radio off" : "2.4 GHz, on mains";
+  G.router.r.setAttribute("stroke", S.wifiDown ? "var(--crit)" : "var(--line-2)");
+  for (const w of G.wifi) w.setAttribute("stroke", S.wifiDown ? "#5a2a26" : "#3c4a3a");
+  const rate = S.pi.rateWin.length > 1 ? (S.pi.rateWin[S.pi.rateWin.length - 1] - S.pi.rateWin[0]) / (S.pi.rateWin.length - 1) : 0;
+  G.pi.st.textContent = S.powerCut ? "on power bank" : "broker, logger, dashboard";
+  G.pi.sub2.textContent = `${rate.toFixed(1)} msg/s · ${S.pi.rows.toLocaleString()} rows`;
+  G.power.textContent = S.powerCut ? "Power cut: nodes and Pi on power banks" : "";
+  G.power.setAttribute("fill", S.powerCut ? "var(--warn)" : "var(--muted)");
+  const ref = S.ref.hist[S.ref.hist.length - 1];
+  G.refT.textContent = ref && ref.t != null ? `${ref.t.toFixed(1)}°` : "";
+  const injOn = S.events.some(e => isActive(e, s) && e.m === "physical");
+  G.injector.r.setAttribute("stroke", injOn ? "var(--inject)" : "var(--line-2)");
+  G.injector.st.textContent = S.env === "fridge" ? "idle in the fridge run" : S.powerCut ? "unpowered (mains)" : "2 × MCP23017";
+  const lapOn = S.events.some(e => isActive(e, s) && e.m === "laptop");
+  G.laptop.r.setAttribute("stroke", lapOn ? "var(--attack)" : "var(--line-2)");
+  const keyOn = S.events.some(e => e.applied && e.m === "manual" && ((s >= e.start && s < e.start + 3) || (s >= e.end && s < e.end + 3)));
+  G.keypad.r.setAttribute("stroke", keyOn ? "var(--inject)" : "var(--line-2)");
+  S.nodes.forEach((n, idx) => {
+    const g = G.nodes[idx], p = n.pipe;
+    const exc = n.exc.alarm;
+    const tone = exc ? (exc === "warm" ? "var(--warm)" : "var(--cold)") : STATE_COLOR[p.state];
+    g.frame.setAttribute("stroke", exc ? tone : idx === S.sel ? "var(--fg)" : tone);
+    g.frame.setAttribute("stroke-width", idx === S.sel || exc ? 3 : p.state === "NORMAL" ? 1.5 : 2.5);
+    g.halo.setAttribute("stroke", tone);
+    g.halo.setAttribute("opacity", exc ? 0.75 : p.state === "NORMAL" ? 0 : 0.5);
+    g.st.textContent = p.state; g.st.setAttribute("fill", STATE_COLOR[p.state]);
+    g.tv.textContent = n.vote != null ? `${n.vote.toFixed(1)}°` : "–";
+    g.tv.setAttribute("fill", exc ? (exc === "warm" ? "var(--warm)" : "var(--cold)") : "var(--fg)");
+    const last = n.last || {};
+    for (const k of ["t1", "t2", "t3"]) g.sq[k].setAttribute("opacity", last[k] == null ? 0.15 : 1);
+    for (const k of ["reed1", "reed2"]) { g.sq[k].setAttribute("opacity", last[k] ? 1 : 0.35); }
+    const phys = S.events.find(e => isActive(e, s) && e.node === n.i && e.m === "physical");
+    if (G.cables[idx]) { G.cables[idx].setAttribute("opacity", phys ? 1 : 0.35); G.cables[idx].setAttribute("stroke", phys ? "var(--inject)" : "var(--cable)"); G.cables[idx].setAttribute("stroke-width", phys ? 4 : 2); G.cables[idx].setAttribute("filter", phys ? "url(#glow)" : ""); }
+    g.flag.textContent = exc ? `${exc === "warm" ? "Warm" : "Freeze"} alarm` : !n.connected ? (n.assoc ? "kicked off broker" : "no Wi-Fi") : phys ? `fault board pin ${CAT[phys.type].pin}` : (last.reed1 && last.reed2) ? "door open" : "";
+    g.flag.setAttribute("fill", exc ? (exc === "warm" ? "var(--warm)" : "var(--cold)") : "var(--warn)");
+    g.ver.textContent = n.model;
+  });
+  const alive = [];
+  for (const pk of S.packets) { if ((now - pk.t0) / pk.dur < 1) alive.push(pk); }
+  S.packets = alive;
+  while (G.pool.length < alive.length) G.pool.push(el("circle", { r: 4, "stroke-width": 1.6 }, G.pk));
+  for (let i = 0; i < G.pool.length; i++) {
+    const c = G.pool[i];
+    if (i >= alive.length) { c.setAttribute("visibility", "hidden"); continue; }
+    const pk = alive[i], u = clamp((now - pk.t0) / pk.dur, 0, 1), [x, y] = pktPos(pk, u);
+    c.setAttribute("visibility", "visible"); c.setAttribute("cx", x.toFixed(1)); c.setAttribute("cy", y.toFixed(1));
+    c.setAttribute("fill", pk.kind === "decoy" ? "none" : PK_COLOR[pk.kind]);
+    c.setAttribute("stroke", pk.kind === "decoy" ? "var(--inject)" : "none");
+    c.setAttribute("r", pk.kind === "alert" || pk.kind === "excursion" ? 6.5 : pk.kind === "attack" ? 3.4 : pk.kind === "ota" ? 5.5 : 4);
+  }
+}
+
+const $ = id => document.getElementById(id);
+function selectNode(i, scroll) {
+  S.sel = i;
+  [...$("nodetabs").children].forEach((b, j) => b.setAttribute("aria-pressed", j === i ? "true" : "false"));
+  renderInspector();
+  if (scroll) $("inspectorPanel").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+function setupCanvas(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+const CSSV = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+function drawChart(canvas, n, series, opts = {}) {
+  const { ctx, w, h } = setupCanvas(canvas);
+  const H2 = n.hist.slice(-180);
+  if (H2.length < 2) return;
+  const s0 = H2[0].s, s1 = H2[H2.length - 1].s, padL = 46, padR = 4, padT = 4, padB = 20;
+  const X = s => padL + (s - s0) / Math.max(1, s1 - s0) * (w - padL - padR);
+  let lo = Infinity, hi = -Infinity;
+  const vals = series.map(sr => H2.map(e => ({ s: e.s, v: sr.get(e) })));
+  for (const arr of vals) for (const p of arr) if (p.v != null && isFinite(p.v)) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
+  if (!isFinite(lo)) { lo = 0; hi = 1; }
+  if (opts.min != null) lo = Math.min(lo, opts.min);
+  if (opts.max != null) hi = Math.max(hi, opts.max);
+  if (opts.lines) for (const l of opts.lines) if (Math.abs(l.v - (lo + hi) / 2) < (opts.near || 3)) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v); }
+  if (hi - lo < (opts.span || 0.5)) { const m = (hi + lo) / 2; lo = m - (opts.span || 0.5) / 2; hi = m + (opts.span || 0.5) / 2; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const tf = opts.log ? v => Math.log10(Math.max(1, v)) : v => v;
+  const tlo = tf(Math.max(opts.log ? 1 : lo, lo)), thi = tf(hi);
+  const Y = v => padT + (1 - (tf(v) - tlo) / Math.max(1e-9, thi - tlo)) * (h - padT - padB);
+  for (const e of S.events) {
+    if (!e.applied || !(e.room || e.node === n.i) || e.end < s0 || e.start > s1) continue;
+    ctx.fillStyle = CLS_COLOR[e.cls] || "#888"; ctx.globalAlpha = 0.12;
+    ctx.fillRect(X(Math.max(e.start, s0)), padT, X(Math.min(e.end, s1)) - X(Math.max(e.start, s0)), h - padT - padB);
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = CSSV("--line"); ctx.lineWidth = 1; ctx.fillStyle = CSSV("--muted"); ctx.font = "13px " + CSSV("--font-mono");
+  const ticks = opts.log ? [1, 10, 100, 1000].filter(t => t >= Math.pow(10, tlo) * 0.99 && t <= hi * 1.01) : opts.ticks || [lo + pad, (lo + hi) / 2, hi - pad];
+  for (const t of ticks) { const y = Y(t); ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1; ctx.fillText(opts.fmt ? opts.fmt(t) : t.toFixed(opts.dp ?? 1), 0, y + 4); }
+  for (let t = Math.ceil(s0 / 60) * 60; t <= s1; t += 60) ctx.fillText(fmtS(t), X(t) - 14, h - 3);
+  if (opts.lines) for (const l of opts.lines) { if (l.v < lo || l.v > hi) continue; ctx.strokeStyle = l.color; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(padL, Y(l.v)); ctx.lineTo(w - padR, Y(l.v)); ctx.stroke(); ctx.setLineDash([]); }
+  for (const at of n.alertsAt) if (at >= s0) { ctx.strokeStyle = CSSV("--alert"); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(at), padT); ctx.lineTo(X(at), padT + 10); ctx.stroke(); }
+  for (const x of n.excAt) if (x.s >= s0) { ctx.strokeStyle = x.typ === "warm" ? CSSV("--warm") : CSSV("--cold"); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(X(x.s), padT); ctx.lineTo(X(x.s), padT + 14); ctx.stroke(); }
+  if (opts.bars) { const sr = opts.bars; ctx.fillStyle = sr.color; for (const e of H2) { const v = sr.get(e); if (v > 0) { const y = Y(Math.min(v * sr.scale + lo, hi)); ctx.fillRect(X(e.s) - 1, y, 2.4, (h - padB) - y); } } }
+  vals.forEach((arr, k) => {
+    const sr = series[k];
+    ctx.strokeStyle = sr.color; ctx.lineWidth = (sr.w || 1.5) * 1.4; ctx.setLineDash(sr.dash || []);
+    ctx.beginPath(); let pen = false;
+    for (const p of arr) { if (p.v == null || !isFinite(p.v)) { pen = false; continue; } const x = X(p.s), y = Y(p.v); if (!pen) { ctx.moveTo(x, y); pen = true; } else ctx.lineTo(x, y); }
+    ctx.stroke(); ctx.setLineDash([]);
+  });
+}
+function renderCharts() {
+  const n = S.nodes[S.sel], E = ENV[S.env];
+  const refMap = new Map(S.ref.hist.map(r => [r.s, r.t]));
+  drawChart($("cT"), n, [
+    { get: e => e.rec.t1, color: CSSV("--th1") },
+    { get: e => e.rec.t2, color: CSSV("--th2") },
+    { get: e => e.rec.t3, color: CSSV("--th3"), w: 2 },
+    { get: e => refMap.get(e.s) ?? null, color: CSSV("--muted"), w: 1 },
+    { get: e => e.vote, color: "#ffffff", dash: [2, 3], w: 1.6 }
+  ], { span: 1, dp: 1, lines: [{ v: E.hi, color: CSSV("--warm") }, { v: E.lo, color: CSSV("--cold") }], near: S.env === "fridge" ? 8 : 4 });
+  if ($("cH").closest("details").open) drawChart($("cH"), n, [
+    { get: e => e.rec.rh1, color: CSSV("--th1") },
+    { get: e => e.rec.rh2, color: CSSV("--th2") },
+    { get: e => e.rec.rh3, color: CSSV("--th3") }
+  ], { span: 4, dp: 0 });
+  drawChart($("cD"), n, [
+    { get: e => e.rec.reed1 * 1.0, color: CSSV("--reed1"), w: 2 },
+    { get: e => e.rec.reed2 * 0.92 + 0.04, color: CSSV("--reed2"), w: 2, dash: [5, 3] }
+  ], { min: 0, max: 1, ticks: [0, 1], fmt: t => t ? "open" : "shut" });
+  drawChart($("cN"), n, [
+    { get: e => Math.max(1, e.d.rx), color: CSSV("--attack") },
+    { get: e => e.rec.puback_rtt_ms == null ? null : Math.max(1, e.rec.puback_rtt_ms), color: CSSV("--inject") }
+  ], { log: true, min: 1, max: 100, fmt: t => t >= 1000 ? "1k" : String(Math.round(t)) });
+  drawChart($("cS"), n, [{ get: e => e.rec.cpu0, color: CSSV("--record") }], { min: 0, max: 100, dp: 0, bars: { get: e => e.d.err, color: CSSV("--crit"), scale: 12 } });
+}
+function bar(label, v, max, opts = {}) {
+  const pct = clamp(Math.abs(v) / max, 0, 1) * (opts.center ? 50 : 100);
+  const col = opts.color || (Math.abs(v) > (opts.thr ?? THR) ? "var(--crit)" : Math.abs(v) > (opts.thr ?? THR) * 0.6 ? "var(--warn)" : "var(--ok)");
+  const left = opts.center ? (v < 0 ? 50 - pct : 50) : 0;
+  const thr = opts.thrLine != null ? `<i class="thr" style="left:${(opts.center ? 50 + opts.thrLine / max * 50 : opts.thrLine / max * 100).toFixed(1)}%"></i>${opts.center ? `<i class="thr" style="left:${(50 - opts.thrLine / max * 50).toFixed(1)}%"></i>` : ""}` : "";
+  return `<span class="lab">${label}</span><span class="track${opts.center ? " center" : ""}"><i class="fill" style="left:${left}%;width:${pct.toFixed(1)}%;background:${col}"></i>${thr}</span><span class="val">${opts.text ?? v.toFixed(1)}</span>`;
+}
+function renderInspector() {
+  const n = S.nodes[S.sel], p = n.pipe, f = p.f || {}, s = S.t, E = ENV[S.env];
+  $("inspTitle").innerHTML = `Node ${n.id} <span class="pill st-${p.state}" style="margin-left:8px;vertical-align:3px">${p.state}</span>${n.exc.alarm ? ` <span class="pill exc ${n.exc.alarm}" style="margin-left:6px;vertical-align:3px">${n.exc.alarm === "warm" ? "Warm" : "Freeze"} alarm</span>` : ""}`;
+  const act = S.events.filter(e => isActive(e, s) && (e.room || e.node === n.i));
+  const pending = S.events.filter(e => !e.applied && (e.room || e.node === n.i));
+  const last = n.last || {};
+  const chips = [];
+  if (f.bus0Null > 0.3) chips.push(`<span class="chip bad">bus 0 sensors null</span>`);
+  if (f.bus1Null > 0.3) chips.push(`<span class="chip bad">bus 1 sensor null</span>`);
+  if (f.dhtNull > 0.3) chips.push(`<span class="chip bad">DHT22 reads failing</span>`);
+  if (f.errPS > 0.2) chips.push(`<span class="chip on">errors ${f.errPS.toFixed(1)}/s</span>`);
+  for (const fl of (p.flags || [])) chips.push(`<span class="chip on">${fl}</span>`);
+  if (f.doorOpen > 0.3) chips.push(`<span class="chip on">door open (both reeds)</span>`);
+  if (!n.connected) chips.push(`<span class="chip bad">${n.assoc ? "MQTT kicked, still on Wi-Fi" : "Wi-Fi lost"}: ${n.backlog.length} queued${n.dropped ? `, ${n.dropped} dropped` : ""}</span>`);
+  if (!chips.length) chips.push(`<span class="chip">ranges ok</span><span class="chip">no flatlines</span><span class="chip">reeds agree</span><span class="chip">no bus errors</span>`);
+  const z = p.z || {};
+  const resBars = ["t1", "t2", "t3", "rh1", "rh2", "rh3"].map(ch => bar(ch, z[ch] || 0, 10, { center: true, thrLine: THR })).join("");
+  const cmax = Math.max(...Object.values(p.cusum));
+  const sc = p.scores;
+  const detBars = bar("sensing", sc.sensing, 14, { thrLine: THR }) + bar("system", sc.system, 14, { thrLine: THR }) + bar("network", sc.network, 14, { thrLine: THR });
+  let attr = `<p class="note">Anomaly scores below threshold, so the cause classifier did not run this hop.</p>`;
+  if (p.probs) {
+    const rows = CLASSES.map(k => bar(CLS_LABEL[k], p.probs[k], 1, { color: CLS_COLOR[k], text: (p.probs[k] * 100).toFixed(0) + "%" })).join("");
+    const head = p.top === "unknown" ? `<b>unknown</b> (no cause above 55%; best guess ${CLS_LABEL[p.topRaw]})` : `<b>${CLS_LABEL[p.top]}</b> · target <b>${p.target}</b>`;
+    attr = `<p class="note" style="margin:0 0 6px">${head}</p><div class="bars">${rows}</div><p class="note" style="margin:6px 0 0">Energy score ${p.energy.toFixed(2)}. Low confidence routes to unknown.</p>`;
+  }
+  const dis = distrusted(n);
+  const voteTxt = n.vote == null ? "no estimate" : `${n.vote.toFixed(2)} °C from ${n.voteN} of 3 sensors${dis.size ? ` (ignoring ${[...dis].join(", ")})` : ""}`;
+  const X = n.exc;
+  const excState = X.alarm ? `<b class="exc ${X.alarm}">${X.alarm === "warm" ? "Warm" : "Freeze"} alarm</b> raised, product ${X.alarm === "warm" ? "above" : "below"} the band for ${E.sust} s. Never suppressed, whatever the fault pipeline thinks.` : X.type ? `Outside the band for ${X.out} s of the ${E.sust} s needed.` : "Inside the band.";
+  const order = ["NORMAL", "SUSPECT", "DEGRADED", "RECOVERING"];
+  const smh = order.map(st => `<span class="s ${p.state === st ? "cur" : ""}" style="${p.state === st ? `background:${STATE_COLOR[st]};border-color:${STATE_COLOR[st]}` : ""}">${st}</span>`).join('<span class="arrow">›</span>');
+  const kofm = `<span class="kofm" title="last 3 hops over threshold">${[0, 1, 2].map(i => `<i class="${p.recent[i] ? "on" : ""}"></i>`).join("")}</span>`;
+  const pinRows = [4, 5, 6, 7, 8].map(pin => {
+    const on = act.some(e => CAT[e.type].pin === pin && e.m === "physical");
+    return `<span class="p"><i class="led ${on ? "on" : ""}"></i>pin ${pin}</span><span>${PIN_NAMES[pin]}</span><span class="m">${MCP_MAP[n.i][pin]}</span>`;
+  }).join("");
+  const evNow = act.length ? act.map(e => `<b>${e.id}</b> ${CAT[e.type].tax} → ${e.target}, ${fmtS(e.end - s)} left`).join("<br>") : "none";
+  const evNext = pending.length ? pending.map(e => `${e.id} ${CAT[e.type].tax} in ${fmtS(e.start - s)}${e.m === "shim" ? " (command already on the node)" : ""}`).join("<br>") : "";
+  const recJson = JSON.stringify(last, null, 1).replace(/\n\s*/g, "\n  ").replace(/\[\n\s*/g, "[").replace(/,\n\s*(?=\d)/g, ", ").replace(/\n\s*\]/g, "]");
+  $("stages").innerHTML = `
+    <div class="stage"><div class="sh"><h4>Ground truth on this node</h4><span class="eyebrow">scheduler + true product</span></div>
+      <p class="note" style="margin:0">Active: ${evNow}${evNext ? `<br>Pending: ${evNext}` : ""}<br>True product temperature (simulation only): <b>${n.phys ? n.phys.prod.toFixed(2) : "–"} °C</b></p></div>
+    <div class="stage ${X.alarm || X.type ? "active" : ""}"><div class="sh"><h4><span class="num">A</span>Excursion monitor</h4><span class="eyebrow">every second, ${E.label}</span></div>
+      <p class="note" style="margin:0">Voted product temperature: <b>${voteTxt}</b>. The two air sensors are smoothed to match the bottle's lag, then the median of the three is taken (2-of-3 vote), so one bad sensor cannot fake or hide an excursion.<br>${excState}</p></div>
+    <div class="stage ${chips.some(c => c.includes("bad") || c.includes(" on")) ? "active" : ""}"><div class="sh"><h4><span class="num">1</span>Rule gate</h4><span class="eyebrow">nulls, flatlines, errors, reeds</span></div><div class="chips">${chips.join("")}</div></div>
+    <div class="stage ${Math.max(...["t1", "t2", "t3", "rh1", "rh2", "rh3"].map(c => Math.abs(z[c] || 0))) > THR ? "active" : ""}"><div class="sh"><h4><span class="num">2</span>2-of-3 consistency</h4><span class="eyebrow">leave-one-out residuals, σ</span></div><div class="bars">${resBars}</div>
+      <p class="note" style="margin:6px 0 0">Each sensor is compared with the other two (air sensors smoothed to the bottle's lag). One sensor off on its own names the faulty sensor. CUSUM max ${cmax.toFixed(1)} catches slow drift.</p>${p.note ? `<p class="note" style="margin:4px 0 0;color:var(--ok)">${p.note}</p>` : ""}</div>
+    <div class="stage ${p.ran ? "active" : ""}"><div class="sh"><h4><span class="num">3</span>Anomaly scores</h4><span class="eyebrow">autoencoder per subsystem, threshold ${THR}</span></div><div class="bars">${detBars}</div></div>
+    <div class="stage ${p.ran ? "active" : ""}"><div class="sh"><h4><span class="num">4</span>Cause classifier</h4><span class="eyebrow">int8 1D-CNN/TCN</span></div>${attr}</div>
+    <div class="stage"><div class="sh"><h4><span class="num">5</span>Decision and degraded mode</h4><span class="eyebrow">2 of last 3 hops ${kofm}</span></div><div class="sm">${smh}</div>
+      <p class="note" style="margin:6px 0 0">${dis.size ? `Degraded mode: ${[...dis].join(", ")} left out of the vote until the node recovers. ` : ""}${p.state === "SUSPECT" || p.state === "DEGRADED" ? "On-device recalibration is frozen. " : ""}Cause alerts go to tw/${n.id.toLowerCase()}/alert; records keep their 1 Hz cadence. Model ${n.model} in ${n.slot}.</p></div>
+`;
+  const lit = [4, 5, 6, 7, 8].filter(pin => act.some(e => CAT[e.type].pin === pin && e.m === "physical"));
+  $("pinsTitle").textContent = `Fault board ${n.id}`;
+  $("pinsState").innerHTML = lit.length ? `<i class="led on"></i>pin ${lit.join(", ")} active` : "8-core cable from the injector";
+  $("pins").innerHTML = pinRows;
+  $("recTopic").textContent = `tw/${n.id.toLowerCase()}/rec`;
+  $("rec").textContent = recJson;
+}
+
+function renderFlow() {
+  const rate = S.pi.rateWin.length > 1 ? (S.pi.rateWin[S.pi.rateWin.length - 1] - S.pi.rateWin[0]) / (S.pi.rateWin.length - 1) : 0;
+  const queued = S.nodes.reduce((a, n) => a + n.backlog.length, 0), dropped = S.nodes.reduce((a, n) => a + n.dropped, 0);
+  const silent = S.nodes.filter(n => S.t - n.lastDeliv > 30).length;
+  const steps = [
+    ["Nodes", "ESP32 × 6 + REF", `${S.nodes.filter(n => n.connected).length}/6`, queued ? `${queued} queued${dropped ? `, ${dropped} lost` : ""}` : "1 record/s each, QoS 1", queued ? "warn" : ""],
+    ["Wi-Fi", "router, 2.4 GHz", S.wifiDown ? "OFF" : "up", S.powerCut ? "on mains: dead in the power cut" : "no internet needed", S.wifiDown ? "warn" : ""],
+    ["Broker", "Mosquitto on the Pi", `${rate.toFixed(1)}/s`, "per-node credentials + ACLs", ""],
+    ["Logger", "Python + keypad labels", S.pi.rows.toLocaleString(), `rows · ${S.pi.labels} event labels`, ""],
+    ["Hub checks", "heartbeat + integrity", `${silent} silent`, `${S.pi.untrusted} records marked untrusted`, silent || S.pi.untrusted ? "warn" : ""],
+    ["Storage", "Parquet on the Pi", `${(S.pi.spoolKB / 1024).toFixed(2)} MB`, "on premises", ""],
+    ["Power", S.powerCut ? "power banks" : "mains", S.powerCut ? "CUT" : "ok", "nodes + Pi on power banks in a cut", S.powerCut ? "warn" : ""],
+    ["Dashboard", "on the Pi", S.alerts.filter(a => a.kind !== "notice").length.toLocaleString(), `${S.feedback.confirmed} confirmed · ${S.feedback.dismissed} dismissed`, ""]
+  ];
+  $("flow").innerHTML = steps.map(([a, b, v, s2, cls], i) => `<div class="fstep ${cls}"><span class="eyebrow"><span class="num">${i + 1}</span>${a}</span><h4>${b}</h4><span class="v">${v}</span><span class="s">${s2}</span><div class="flowbar">${S.running && !(i === 1 && S.wifiDown) ? "<i></i>" : ""}</div></div>`).join("");
+}
+
+const QUIET = e => ["real_change", "benign"].includes(CAT[e.type].cls);
+function eventResult(e) {
+  const s = S.t, c = CAT[e.type], grace = WIN + HOP * 2;
+  if (!e.applied) return ["res-pend", `starts in ${fmtS(e.start - s)}`];
+  if (QUIET(e)) {
+    const exc = S.excursions.filter(x => (e.room || x.node === e.node) && x.cross >= e.start - 60 && x.cross <= e.end + 900);
+    const excTxt = exc.length ? `; ${exc.length} excursion${exc.length > 1 ? "s" : ""} (${exc.filter(x => x.alarm).length} alarmed)` : "";
+    if (e.res && e.res.fa) return ["res-bad", `${e.res.fa} false cause alert${e.res.fa > 1 ? "s" : ""}${excTxt}`];
+    if (s < e.end + grace) return ["res-pend", `no cause alert so far${excTxt}`];
+    return ["res-ok", `passed, no cause alert${excTxt}`];
+  }
+  if (e.res && e.res.first != null) {
+    const exp = c.cls === "held_out" ? "unknown" : c.cls;
+    return e.res.ok ? ["res-ok", `detected in ${e.res.first} s · ${CLS_LABEL[e.res.cls]}`] : ["res-bad", `detected in ${e.res.first} s · said ${CLS_LABEL[e.res.cls]}, expected ${CLS_LABEL[exp]}`];
+  }
+  if (s < e.end + grace) return ["res-pend", "watching"];
+  return ["res-bad", "missed"];
+}
+function renderEvents() {
+  const methodTxt = e => e.m === "laptop" ? (CAT[e.type].hub ? "attacker → hub" : "attacker device") : e.m === "manual" ? `manual (keypad ${KEYPAD[e.type] || ""})` : e.m === "physical" ? "fault board" : e.m === "shim" ? "firmware shim" : e.m;
+  const rows = S.events.slice().reverse().slice(0, 14).map(e => {
+    const [cls, t2] = eventResult(e);
+    return `<tr><td class="mono">${e.id}</td><td>${CLS_LABEL[e.cls]}</td><td class="mono">${CAT[e.type].tax}</td><td class="mono">${e.room ? "all" : "N" + e.node}</td><td class="mono">${e.target}</td><td>${methodTxt(e)}</td><td class="mono">${fmtT(e.start)}</td><td class="mono">${fmtT(e.end)}</td><td class="${cls}">${t2}</td></tr>`;
+  }).join("");
+  $("evTable").querySelector("tbody").innerHTML = rows || `<tr><td colspan="9" class="res-quiet">No events yet. The scheduler fires the first one within a minute or so.</td></tr>`;
+  const grace = WIN + HOP * 2;
+  const done = S.events.filter(e => e.applied && S.t >= e.end + grace);
+  const scored = done.filter(e => !QUIET(e));
+  const hits = scored.filter(e => e.res && e.res.first != null), ok = hits.filter(e => e.res.ok);
+  const quiet = done.filter(QUIET), quietOk = quiet.filter(e => !(e.res && e.res.fa));
+  const exDone = S.excursions.filter(x => x.end != null ? S.t > x.end + 180 : S.t > x.cross + ENV[S.env].sust + 180);
+  const caught = exDone.filter(x => x.alarm != null);
+  const falseExc = S.alerts.filter(a => a.kind === "excursion" && !a.truth).length;
+  const falseCause = S.alerts.filter(a => (a.kind === "cause" || a.kind === "hub") && a.fa && !a.collateral).length;
+  const weeks = Math.max(1, S.t) / 604800;
+  const tiles = [
+    [exDone.length ? `${caught.length}/${exDone.length}` : "–", `excursions alarmed${exDone.length - caught.length ? ` · ${exDone.length - caught.length} missed` : ""}`],
+    [S.t > 900 ? (falseExc / weeks).toFixed(0) : "–", "false warm/freeze alarms per week"],
+    [scored.length ? `${hits.length}/${scored.length}` : "–", "faults and intrusions detected"],
+    [hits.length ? `${Math.round(100 * ok.length / hits.length)}%` : "–", "with the right cause"],
+    [S.t > 900 ? (falseCause / weeks).toFixed(0) : "–", "false cause alerts per week"],
+    [quiet.length ? `${quietOk.length}/${quiet.length}` : "–", "doors, real changes, power cuts with no false cause alert"]
+  ];
+  $("tiles").innerHTML = tiles.map(([v, s2]) => `<div class="tile"><div class="v">${v}</div><div class="s">${s2}</div></div>`).join("");
+}
+function renderAlerts() {
+  const box = $("alerts");
+  if (!S.alerts.length) { box.innerHTML = `<p class="note">No alerts yet.</p>`; return; }
+  box.innerHTML = S.alerts.slice(0, 40).map(a => {
+    if (a.kind === "notice") return `<div class="alert notice"><div><b>N${a.node}</b> · ${a.text}<br><span class="t">${fmtT(a.s)}</span></div><div></div></div>`;
+    const st = a.status === "new" ? `<button class="btn small" data-a="${a.id}" data-v="confirm">Confirm</button><button class="btn small" data-a="${a.id}" data-v="dismiss">Dismiss</button>` : `<span class="note">${a.status}</span>`;
+    if (a.kind === "excursion") {
+      const tag = a.truth ? `<span class="res-quiet">real excursion</span>` : `<span class="res-bad">false alarm</span>`;
+      return `<div class="alert exc-${a.typ} ${a.status !== "new" ? "done" : ""}"><div><b>N${a.node}</b> <span class="exc ${a.typ}">${a.typ === "warm" ? "warm" : "freeze"} alarm</span>, product ${a.vote.toFixed(1)} °C<br><span class="t">${fmtT(a.s)}${a.queued ? " · queued on node" : ""}</span> · ${tag}</div><div class="acts">${st}</div></div>`;
+    }
+    const ev = a.match ? S.events.find(e => e.id === a.match) : null;
+    const tag = a.fa ? (a.collateral ? `<span class="res-quiet">no event · collateral from a flood</span>` : a.during ? `<span class="res-bad">false alert during ${a.during}</span>` : `<span class="res-bad">false alert</span>`) : ev ? `<span class="res-quiet">matches ${ev.id}</span>` : "";
+    return `<div class="alert ${a.kind === "hub" ? "hub" : ""} ${a.status !== "new" ? "done" : ""}"><div><b>N${a.node}</b> · ${a.kind === "hub" ? "hub: " : ""}${CLS_LABEL[a.cls]} → ${a.target} <span class="t">${(a.conf * 100).toFixed(0)}%</span><br><span class="t">${fmtT(a.s)}${a.queued ? " · queued on node" : ""}</span> · ${tag}</div><div class="acts">${st}</div></div>`;
+  }).join("");
+}
+$("alerts").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-a]"); if (!b) return;
+  const a = S.alerts.find(x => x.id === Number(b.dataset.a)); if (!a) return;
+  a.status = b.dataset.v === "confirm" ? "confirmed" : "dismissed";
+  S.feedback[a.status] += 1; S.pi.labels += 1;
+  renderAlerts();
+});
+
+const GATES = [
+  ["Train on labelled sessions", "CPU, Keras", 2],
+  ["Quantise to int8, recalibrate thresholds on int8 scores", "TFLite converter", 2],
+  ["Frozen test set: no missed excursion, no regression", "", 2],
+  ["No node gets worse", "6 of 6", 1],
+  ["int8 output matches the reference on golden inputs", "", 1],
+  ["Fits internal SRAM", "", 1],
+  ["Record schema hash matches", "v2", 1],
+  ["Shadow run on the Pi", "compressed", 2],
+  ["Human approval", "waiting", 0]
+];
+function startRetrain() {
+  const u = S.upd;
+  if (u.phase !== "idle" && u.phase !== "done" && u.phase !== "failed") return;
+  u.phase = "gates"; u.step = 0; u.timer = GATES[0][2]; u.failed = $("badModel").checked;
+  u.gates = GATES.map(g => ({ name: g[0], meta: g[1], st: "wait" }));
+  u.gates[0].st = "run"; u.rollout = [];
+  renderUpd();
+}
+function updStep() {
+  const u = S.upd;
+  if (u.phase === "gates") {
+    u.timer -= 1; if (u.timer > 0) return;
+    const g = u.gates[u.step];
+    if (u.step === 2) g.meta = "0 missed, false alarms 4.1 → 3.2 /wk";
+    if (u.step === 4) g.meta = u.failed ? "matched on the PC" : "bit-exact";
+    if (u.step === 5) g.meta = "arena 6.4 KB of 100 KB";
+    g.st = "pass"; u.step += 1;
+    if (u.step >= GATES.length - 1) { u.gates[u.step].st = "run"; u.phase = "approve"; $("approve").disabled = false; renderUpd(); return; }
+    u.gates[u.step].st = "run"; u.timer = GATES[u.step][2];
+    renderUpd();
+  } else if (u.phase === "canary") {
+    u.timer -= 1; if (u.timer > 0) return;
+    const wave = u.waves.shift();
+    if (!wave) { u.phase = "done"; u.version = u.nextVersion; u.nextVersion = "v" + (Number(u.nextVersion.slice(1)) + 1); renderUpd(); return; }
+    for (const i of wave) {
+      const n = S.nodes[i];
+      spawnPath([POS.pi, POS.router, n], "ota", 1200);
+      if (u.failed) { u.rollout.push(`${n.id}: wrote ${n.slot === "model_0" ? "model_1" : "model_0"}, SHA-256 ok, schema ok, golden vectors MISMATCH → kept ${n.model}`); u.phase = "failed"; u.gates[u.gates.length - 1].meta = "rollout stopped at the canary"; renderUpd(); return; }
+      n.slot = n.slot === "model_0" ? "model_1" : "model_0"; n.model = u.nextVersion;
+      u.rollout.push(`${n.id}: wrote ${n.slot}, SHA-256 ok, schema ok, golden vectors bit-exact → switched`);
+    }
+    u.timer = 6; renderUpd();
+  }
+}
+$("approve").addEventListener("click", () => {
+  const u = S.upd; if (u.phase !== "approve") return;
+  u.gates[u.gates.length - 1].st = "pass"; u.gates[u.gates.length - 1].meta = "approved";
+  u.phase = "canary"; u.timer = 1; u.waves = [[0], [1, 2], [3, 4, 5]];
+  $("approve").disabled = true; renderUpd();
+});
+$("retrain").addEventListener("click", startRetrain);
+function renderUpd() {
+  const u = S.upd;
+  const gates = u.gates.length ? u.gates : GATES.map(g => ({ name: g[0], meta: g[1], st: "wait" }));
+  $("gates").innerHTML = gates.map(g => `<div class="gate ${g.st === "run" ? "run" : g.st === "pass" ? "pass" : ""}"><span class="ic">${g.st === "pass" ? "✓" : g.st === "run" ? "…" : "·"}</span><span>${g.name}</span><span class="m">${g.meta}</span></div>`).join("") +
+    (u.rollout.length ? `<div class="hint mono" style="margin-top:4px">${u.rollout.map(x => (x.includes("MISMATCH") ? `<span style="color:var(--crit)">${x}</span>` : x)).join("<br>")}</div>` : "") +
+    (u.phase === "done" ? `<p class="note" style="margin:4px 0 0;color:var(--ok)">Rollout finished: canary N1, then N2–N3, then N4–N6.</p>` : "") +
+    (u.phase === "failed" ? `<p class="note" style="margin:4px 0 0;color:var(--crit)">The canary refused the model before switching, so N1 never ran it. Nothing else was touched.</p>` : "");
+  $("retrain").disabled = !(u.phase === "idle" || u.phase === "done" || u.phase === "failed");
+  $("fleet").innerHTML = S.nodes.map(n => `<div class="fn ${n.model !== "v1" ? "new" : ""}"><b>${n.id}</b>${n.model}<br><span class="slot">${n.slot}</span></div>`).join("");
+}
+function renderDrift() {
+  $("drift").innerHTML = S.nodes.map(n => {
+    const ref = n.psiRef, cur = n.scoreHist.slice(-30);
+    let psi = 0;
+    if (ref.length >= 10 && cur.length >= 10) {
+      const edges = [0, 1, 2, 3, 4, 6, 100];
+      for (let b = 0; b < edges.length - 1; b++) {
+        const r = Math.max(0.02, ref.filter(x => x >= edges[b] && x < edges[b + 1]).length / ref.length);
+        const c = Math.max(0.02, cur.filter(x => x >= edges[b] && x < edges[b + 1]).length / cur.length);
+        psi += (c - r) * Math.log(c / r);
+      }
+    }
+    const col = psi > 0.25 ? "var(--crit)" : psi > 0.1 ? "var(--warn)" : "var(--ok)";
+    return `<span style="font-family:var(--font-mono);font-size:13px;color:var(--muted)">${n.id}</span><span class="track"><i class="fill" style="width:${clamp(psi / 0.5, 0, 1) * 100}%;background:${col}"></i><i class="thr" style="left:50%"></i></span><span style="font-family:var(--font-mono);font-size:13px;text-align:right">${psi.toFixed(2)}</span>`;
+  }).join("");
+  $("fbHint").textContent = `Feedback labels: ${S.feedback.confirmed} confirmed, ${S.feedback.dismissed} dismissed, ${S.feedback.audit} audit-queue windows (random 2% of non-alerted windows, so misses become visible). Above 0.25 a node is flagged for review only.`;
+}
+
+const MODES = {
+  bench: [["main", "Main sessions: shim faults, intrusions, heater, ice pack, door"], ["physical", "Fault-board block: stuck lines, slow edges, brownout, heater"]],
+  fridge: [["heldout", "Held-out fridge run: real doors, cold spells, power cuts"], ["main", "Fridge run with injected faults"]]
+};
+const MODE_HINT = {
+  main: "One event per node at a time, at least two windows apart. Every event is written to events.parquet on the Pi; those rows are the labels.",
+  physical: "Only physical faults from the fault board, plus heater, ice pack and door events. Physical faults stop during a power cut, because the injector runs on mains.",
+  heldout: "Nothing is injected: only what a real hospital fridge sees. This run is never used for training, so its missed excursions and false alarms per week are the honest result."
+};
+function fillControls() {
+  $("mode").innerHTML = MODES[S.env].map(([v, l]) => `<option value="${v}">${l}</option>`).join("");
+  $("mode").value = S.mode; $("modeHint").textContent = MODE_HINT[S.mode];
+  $("evType").innerHTML = TYPE_GROUPS.map(([g, ts]) => `<optgroup label="${g}">${ts.map(t => `<option value="${t}">${CAT[t].tax}${CAT[t].room ? " (all nodes)" : ""}</option>`).join("")}</optgroup>`).join("");
+  $("evNode").innerHTML = S.nodes.map(n => `<option value="${n.i}">${n.id}</option>`).join("");
+  $("nodetabs").innerHTML = S.nodes.map((n, i) => `<button aria-pressed="${i === S.sel}" data-i="${i}">${n.id}</button>`).join("");
+  $("envSel").value = S.env;
+  $("benchTitle").textContent = S.env === "bench" ? "The bench" : "The held-out fridge run";
+  $("benchLede").textContent = S.env === "bench"
+    ? "Six ESP32 nodes, each standing in for one hospital fridge, report once a second to the Pi on the side table."
+    : "The same nodes inside real fridges at 2 to 8 °C: compressor cycles, door openings, Wi-Fi drops through steel walls.";
+  updateTargets();
+}
+function updateTargets() {
+  const t = $("evType").value, c = CAT[t];
+  const opts = c.tg === "chan" ? CHAN_TARGETS : [c.room ? "all" : (c.target || (c.hub ? "records" : "network"))];
+  $("evTarget").innerHTML = opts.map(o => `<option>${o}</option>`).join("");
+  $("evTarget").disabled = opts.length < 2;
+  $("evNode").disabled = !!c.room;
+  const how = c.m === "shim" ? "Sent to the node over tw/<id>/inject 30 to 75 s ahead, alongside no-op decoys, so arrival never marks the onset." : c.m === "physical" ? `Pi → injector → MCP23017 pin → cable pin ${c.pin} → 2N2222 on the fault board.` : c.m === "laptop" ? "Run from the attacker device on the same Wi-Fi." : c.m === "manual" ? `Done by hand; start and end keyed on the keypad${KEYPAD[t] ? " (key " + KEYPAD[t] + ")" : ""}.` : "Run by the scheduler script on the Pi.";
+  $("evHint").textContent = `${c.d} ${how}`;
+}
+$("evType").addEventListener("change", updateTargets);
+$("fire").addEventListener("click", () => {
+  const e = scheduleEvent($("evType").value, Number($("evNode").value), $("evTarget").value);
+  if (!e.room) selectNode(e.node - 1, false);
+});
+$("nodetabs").addEventListener("click", ev => { const b = ev.target.closest("button[data-i]"); if (b) selectNode(Number(b.dataset.i), false); });
+$("auto").addEventListener("change", e => { S.auto = e.target.checked; });
+$("mode").addEventListener("change", e => { S.mode = e.target.value; $("modeHint").textContent = MODE_HINT[S.mode]; });
+$("envSel").addEventListener("change", e => { const sp = S.speed; S = freshState(e.target.value); S.speed = sp; boot(); });
+$("play").addEventListener("click", () => { S.running = !S.running; $("play").textContent = S.running ? "Pause" : "Play"; $("play").setAttribute("aria-label", S.running ? "Pause" : "Play"); });
+$("speed").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-v]"); if (!b) return;
+  S.speed = Number(b.dataset.v);
+  [...$("speed").children].forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+});
+$("reset").addEventListener("click", () => { const sp = S.speed; S = freshState(S.env); S.speed = sp; boot(); });
+
+function ensureEnv(env) { if (S.env !== env) { const sp = S.speed; S = freshState(env); S.speed = sp; boot(); } }
+const SCEN = [
+  ["Door opening (fridge)", "fridge", "Both reeds open, the air sensors jump, the glycol bottle barely moves. The door is tagged and no alarm fires.", () => scheduleEvent("door_open", 2, null, { dur: 70 }), 1],
+  ["Drift on the product probe", "bench", "N5's bottle sensor drifts warm. The vote ignores it, so no false warm alarm; the consistency check names t3 and the node enters degraded mode.", () => scheduleEvent("drift", 5, "t3", { dur: 600 }), 4],
+  ["Heater: warm excursion", "bench", "A real warm event on N4. All three sensors move together, so there is no fault alert, and the warm alarm fires once the product stays above the band.", () => scheduleEvent("heater_warm", 4, null, { dur: 700 }), 3],
+  ["Fridge too cold: freeze", "fridge", "N3's thermostat runs cold. The product slides below 2 °C and the freeze alarm fires.", () => scheduleEvent("thermostat_cold", 3, null, { dur: 2400 }), 2],
+  ["SDA held low on N1", "bench", "The fault board kills bus 0. The cause is dropout, and the vote carries on with the DHT22 and the bottle sensor.", () => scheduleEvent("sda_low", 1, null, { dur: 180 }), 0],
+  ["SYN flood on N6", "bench", "CPU and read latency rise like a bus fault would; packet counts and no bus errors settle it as an intrusion.", () => scheduleEvent("syn_flood", 6, null, { dur: 200 }), 5],
+  ["Spoofed records for N2", "bench", "The attacker pushes fake 'all normal' records. The node can't see it; the hub's integrity check marks them untrusted.", () => scheduleEvent("spoof", 2, null, { dur: 150 }), 1],
+  ["Power cut (fridge)", "fridge", "Mains off: the router dies, nodes queue records on power banks, compressors stop, and the fridges warm toward a warm alarm.", () => scheduleEvent("power_cut", 0, null, { dur: 2100 }), 0],
+  ["Held-out fault on N2", "bench", "A fault type kept out of training. The right answer is unknown.", () => scheduleEvent("emi", 2, null, { dur: 240 }), 1]
+];
+$("scen").innerHTML = SCEN.map((sc, i) => `<button class="btn" data-s="${i}">${sc[0]}</button>`).join("");
+$("scen").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-s]"); if (!b) return;
+  const sc = SCEN[Number(b.dataset.s)];
+  ensureEnv(sc[1]);
+  S.auto = false; $("auto").checked = false;
+  sc[3](); selectNode(sc[4], false);
+  $("scenHint").textContent = sc[2];
+});
+
+let lastFrame = performance.now(), lastUI = 0, lastSlow = 0;
+function frame(now) {
+  const dt = Math.min(0.25, (now - lastFrame) / 1000); lastFrame = now;
+  if (S.running) { S.acc += dt * S.speed; let k = 0; while (S.acc >= 1 && k < 64) { stepSecond(); S.acc -= 1; k++; } }
+  renderSVG(now);
+  if (now - lastUI > 220) { lastUI = now; $("clock").innerHTML = `<b>T+</b>${fmtT(S.t)} <b>hop</b> ${Math.floor(S.t / HOP)}`; renderCharts(); renderInspector(); }
+  if (now - lastSlow > 700) { lastSlow = now; renderFlow(); renderEvents(); renderDrift(); renderUpd(); if (S.alertsDirty) { S.alertsDirty = false; renderAlerts(); } }
+  requestAnimationFrame(frame);
+}
+function boot() {
+  buildSVG(); fillControls();
+  const au = S.auto; S.auto = false;
+  for (let i = 0; i < (S.env === "fridge" ? 600 : 70); i++) stepSecond();
+  S.auto = au;
+  for (const n of S.nodes) { n.psiRef = []; n.alertsAt = []; n.excAt = []; }
+  S.excursions = []; S.alerts = S.alerts.filter(a => a.kind !== "notice"); S.alertsDirty = true;
+  S.packets = [];
+  selectNode(S.sel, false);
+  renderAlerts(); renderEvents(); renderUpd(); renderFlow(); renderDrift();
+  $("auto").checked = S.auto;
+  $("play").textContent = S.running ? "Pause" : "Play";
+  [...$("speed").children].forEach(x => x.setAttribute("aria-pressed", Number(x.dataset.v) === S.speed ? "true" : "false"));
+}
+S = freshState("bench");
+boot();
+window.TW = { get S() { return S; }, stepSecond, scheduleEvent, CAT, setEnv: env => { S = freshState(env); boot(); } };
+requestAnimationFrame(frame);
+})();
+</script>
+</body></html>
