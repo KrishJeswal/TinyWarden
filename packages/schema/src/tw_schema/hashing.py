@@ -18,7 +18,8 @@ def schema_hash(descriptor: bytes, feature_spec: bytes, nanopb_options: bytes) -
         feature_spec.replace(b"\r\n", b"\n"),
         nanopb_options.replace(b"\r\n", b"\n"),
     ]
-    digest = hashlib.sha256(b"\x00".join(parts)).digest()
+    framed = b"".join(len(part).to_bytes(8, "big") + part for part in parts)
+    digest = hashlib.sha256(framed).digest()
     return int.from_bytes(digest[:8], "big")
 
 

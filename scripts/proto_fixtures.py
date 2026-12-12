@@ -126,6 +126,9 @@ FIXTURES = {
 
 def main() -> None:
     FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+    for stale in FIXTURE_DIR.glob("*.bin"):
+        if stale.name not in FIXTURES:
+            stale.unlink()
     for name, make in FIXTURES.items():
         (FIXTURE_DIR / name).write_bytes(make().SerializeToString())
 

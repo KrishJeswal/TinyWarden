@@ -22,6 +22,6 @@ def test_example_holds_only_placeholders() -> None:
     assert all(s.startswith("CHANGE_ME") for s in secrets)
 
 
-def test_no_key_is_shared_across_the_fleet() -> None:
+def test_hub_has_no_fleet_command_key() -> None:
     data = tomllib.loads(EXAMPLE.read_text())
     assert "command_key" not in data.get("hub", {})

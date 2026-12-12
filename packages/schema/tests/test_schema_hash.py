@@ -49,5 +49,10 @@ def test_hash_changes_when_nanopb_options_change() -> None:
     assert _hash(current_descriptor_bytes(), feature_spec_bytes(), changed) != SCHEMA_HASH
 
 
+def test_hash_inputs_cannot_be_reshuffled_across_part_boundaries() -> None:
+    desc = current_descriptor_bytes()
+    assert _hash(desc, b"a\x00b", b"c") != _hash(desc, b"a", b"b\x00c")
+
+
 def test_hash_fits_in_fixed64() -> None:
     assert 0 <= SCHEMA_HASH < 2**64
